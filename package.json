@@ -1,0 +1,21 @@
+{
+  "name": "passemain",
+  "productName": "PasseMain",
+  "version": "1.1.0",
+  "description": "Partage d'un PC entre amis : un seul a la main a la fois.",
+  "main": "main.js",
+  "author": "RedRiot1000",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "selftest": "electron . --selftest"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "^33.0.0"
+  }
+}

@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PasseMain</title>
+<style>
+  :root { --bg:#0e1014; --card:#1d2027; --line:#2c313b; --txt:#e8eaee; --dim:#9aa1ad; --acc:#4f8cff; --ok:#3ecf8e; --warn:#f5b041; --bad:#ef5b5b; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.45 "Segoe UI", system-ui, sans-serif; display:flex; flex-direction:column; overflow:hidden; }
+  button { font:inherit; color:var(--txt); background:#2a2f3a; border:1px solid var(--line); border-radius:8px; padding:8px 14px; cursor:pointer; }
+  button:hover { background:#343a47; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button.danger { background:var(--bad); border-color:var(--bad); color:#fff; font-weight:600; }
+  button.primary:hover, button.danger:hover { filter:brightness(1.1); }
+  input[type=text], input[type=password] { font:inherit; color:var(--txt); background:#0f1115; border:1px solid var(--line); border-radius:8px; padding:10px 12px; width:100%; }
+  .hidden { display:none !important; }
+
+  #login { margin:auto; width:min(380px, 92vw); background:var(--card); border:1px solid var(--line); border-radius:14px; padding:26px; }
+  #login h1 { margin:0 0 4px; font-size:24px; }
+  #login p { color:var(--dim); margin:0 0 18px; }
+  #login label { display:block; color:var(--dim); font-size:13px; margin:12px 0 5px; }
+  #login button { width:100%; margin-top:18px; padding:11px; }
+  #loginErr { color:var(--bad); margin-top:12px; min-height:20px; }
+
+  #app { flex:1; display:flex; flex-direction:column; min-height:0; }
+  #bar { display:flex; align-items:center; gap:12px; padding:9px 14px; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  #status { font-weight:600; }
+  #status .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--dim); margin-right:7px; }
+  #status.free .dot { background:var(--ok); } #status.busy .dot { background:var(--warn); } #status.me .dot { background:var(--acc); }
+  #people { color:var(--dim); font-size:13px; flex:1; min-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #sensWrap { display:flex; align-items:center; gap:6px; color:var(--dim); font-size:13px; }
+  #sens { width:90px; }
+
+  #stage { flex:1; min-height:0; position:relative; background:#000; display:flex; align-items:center; justify-content:center; }
+  #stage:fullscreen { cursor:none; }
+  video { width:100%; height:100%; object-fit:contain; display:block; }
+  #wait { position:absolute; color:var(--dim); text-align:center; padding:20px; }
+  #clickme { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.55); cursor:pointer; }
+  #clickme div { background:var(--card); border:1px solid var(--acc); border-radius:14px; padding:22px 28px; text-align:center; max-width:420px; }
+  #clickme b { font-size:19px; display:block; margin-bottom:6px; }
+  #clickme span { color:var(--dim); }
+  #hud { position:absolute; top:14px; left:50%; transform:translateX(-50%); background:rgba(14,16,20,.88); border:2px solid var(--ok); color:var(--ok); border-radius:24px; padding:7px 20px; font-size:17px; font-weight:700; pointer-events:none; white-space:nowrap; z-index:5; }
+  #hud.busy { border-color:var(--warn); color:var(--warn); }
+  #hud.me { border-color:var(--acc); color:#fff; background:var(--acc); }
+  #hud.warn { border-color:var(--bad); color:#fff; background:var(--bad); }
+  #net { position:absolute; left:10px; bottom:8px; font:12px Consolas, monospace; color:#cfd3da; background:rgba(14,16,20,.6); border-radius:5px; padding:2px 7px; pointer-events:none; z-index:5; }
+  #net:empty { display:none; }
+  #frame { position:absolute; inset:0; pointer-events:none; border:4px solid transparent; z-index:4; }
+  #frame.busy { border-color:var(--warn); }
+  #frame.me { border-color:var(--acc); }
+  #frame.warn { border-color:var(--bad); }
+  #toasts { position:fixed; right:14px; bottom:14px; display:flex; flex-direction:column; gap:8px; align-items:flex-end; z-index:20; pointer-events:none; }
+  #stage #toasts { position:absolute; }
+  .toast { background:var(--card); border:1px solid var(--line); border-left:3px solid var(--acc); border-radius:8px; padding:9px 13px; max-width:340px; box-shadow:0 6px 18px rgba(0,0,0,.4); }
+
+  #help { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:30; }
+  #help > div { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:24px; width:min(520px, 92vw); max-height:90vh; overflow:auto; }
+  #help h2 { margin:0 0 12px; }
+  #help ol { padding-left:20px; margin:0 0 14px; }
+  #help li { margin-bottom:7px; }
+  kbd { background:#0f1115; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 7px; font:13px Consolas, monospace; }
+  #help .note { color:var(--dim); font-size:13px; }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <h1>PasseMain</h1>
+  <p>Le PC partagé : un seul a la main à la fois.</p>
+  <label for="name">Ton pseudo</label>
+  <input id="name" type="text" maxlength="20" autocomplete="off" placeholder="Ex. Léo">
+  <div id="passWrap" class="hidden">
+    <label for="pass">Mot de passe</label>
+    <input id="pass" type="password" autocomplete="off">
+  </div>
+  <button id="enter" class="primary">Entrer</button>
+  <div id="loginErr"></div>
+</div>
+
+<div id="app" class="hidden">
+  <div id="bar">
+    <div id="status" class="free"><span class="dot"></span><span id="statusTxt">Connexion…</span></div>
+    <div id="people"></div>
+    <div id="sensWrap" title="Vitesse de la souris quand tu as la main">Souris <input id="sens" type="range" min="0.2" max="3" step="0.1"></div>
+    <button id="helpBtn">Aide</button>
+    <button id="take" class="primary">Prendre la main</button>
+  </div>
+  <div id="stage">
+    <video id="video" autoplay muted playsinline></video>
+    <div id="wait">Connexion à l'écran du PC…</div>
+    <div id="clickme" class="hidden"><div><b>Clique ici pour piloter</b><span>Tu as la main. <kbd>F10</kbd> pour la rendre.</span></div></div>
+    <div id="frame"></div>
+    <div id="net"></div>
+    <div id="hud"></div>
+    <div id="toasts"></div>
+  </div>
+</div>
+
+<div id="help" class="hidden">
+  <div>
+    <h2>Comment ça marche</h2>
+    <ol>
+      <li>Tout le monde voit l'écran du PC en direct.</li>
+      <li>Clique sur <b>Prendre la main</b> : la page passe en plein écran et ta souris et ton clavier pilotent le PC.</li>
+      <li>Fais ce que tu as à faire (ouvrir la porte, acheter…).</li>
+      <li>Appuie sur <kbd>F10</kbd> pour <b>rendre la main</b>.</li>
+    </ol>
+    <p><kbd>F10</kbd> rendre la main &nbsp;·&nbsp; <kbd>F9</kbd> envoie Échap au jeu (utile si ta touche Échap fait sortir du plein écran)</p>
+    <p class="note">Si tu ne touches à rien pendant un moment, la main est rendue toute seule. Si quelqu'un d'autre a déjà la main, le bouton le prévient que tu la veux.<br>Navigateurs conseillés : Chrome, Edge, Brave ou Opera. Tant que tu n'as pas la main, l'image est volontairement allégée.</p>
+    <button id="helpClose" class="primary">Compris</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+  const stage = $('stage'), video = $('video');
+
+  let pass = '';
+  try { pass = decodeURIComponent(location.hash.slice(1)); } catch (e) { pass = location.hash.slice(1); }
+  if (!pass) $('passWrap').classList.remove('hidden');
+
+  let ws = null, pc = null, dc = null, dcMouse = null, myId = null, joined = false, myName = '';
+  let state = { viewers: [], ctrl: null, locked: false, idleSec: 30 };
+  let iAmCtrl = false;
+  let pendingIce = [], hasRemote = false;
+  let accX = 0, accY = 0, lastInput = 0;
+  let sens = parseFloat(localStorage.getItem('pm_sens') || '1') || 1;
+  $('sens').value = String(sens);
+  $('name').value = localStorage.getItem('pm_name') || '';
+
+  // ------------------------------------------------------------ messages a l'ecran
+  function toast(text) {
+    const d = document.createElement('div');
+    d.className = 'toast';
+    d.textContent = text;
+    $('toasts').appendChild(d);
+    setTimeout(() => d.remove(), 4500);
+  }
+
+  // ------------------------------------------------------------ connexion
+  function wsSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+  function connect() {
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws.onopen = () => wsSend({ t: 'hello', name: myName, pass: pass });
+    ws.onmessage = (e) => {
+      let m;
+      try { m = JSON.parse(e.data); } catch (err) { return; }
+      switch (m.t) {
+        case 'welcome':
+          myId = m.id; joined = true;
+          $('login').classList.add('hidden');
+          $('app').classList.remove('hidden');
+          if (!localStorage.getItem('pm_seen')) { $('help').classList.remove('hidden'); localStorage.setItem('pm_seen', '1'); }
+          break;
+        case 'denied':
+          joined = false;
+          $('loginErr').textContent = m.reason || 'Accès refusé.';
+          $('passWrap').classList.remove('hidden');
+          $('enter').disabled = false;
+          break;
+        case 'signal': onSignal(m.data); break;
+        case 'state': onState(m); break;
+        case 'toast': toast(m.text); break;
+      }
+    };
+    ws.onclose = () => {
+      closePeer();
+      setCtrlUi(false);
+      if (!joined) { $('enter').disabled = false; return; }
+      $('statusTxt').textContent = 'Connexion perdue, nouvel essai…';
+      $('status').className = 'busy';
+      $('wait').classList.remove('hidden');
+      $('wait').textContent = "Connexion perdue. Si ça dure, demande un nouveau lien à l'hôte.";
+      setTimeout(connect, 3000);
+    };
+  }
+
+  function closePeer() {
+    if (pc) { try { pc.close(); } catch (e) {} }
+    pc = null; dc = null; dcMouse = null; pendingIce = []; hasRemote = false;
+  }
+
+  async function onSignal(data) {
+    if (!data) return;
+    try {
+      if (data.sdp && data.sdp.type === 'offer') {
+        closePeer();
+        pc = new RTCPeerConnection({ iceServers: ICE });
+        const mine = pc;
+        pc.ontrack = (e) => {
+          try { e.receiver.jitterBufferTarget = 0; } catch (err) {}
+          try { e.receiver.playoutDelayHint = 0; } catch (err) {}
+          video.srcObject = e.streams[0] || new MediaStream([e.track]);
+          video.play().catch(() => {});
+        };
+        pc.ondatachannel = (e) => { if (e.channel.label === 'mouse') dcMouse = e.channel; else dc = e.channel; };
+        pc.onicecandidate = (e) => { if (e.candidate) wsSend({ t: 'signal', data: { ice: e.candidate.toJSON() } }); };
+        pc.onconnectionstatechange = () => {
+          if (mine !== pc) return;
+          if (pc.connectionState === 'failed') {
+            $('wait').classList.remove('hidden');
+            $('wait').textContent = "Impossible d'établir la liaison vidéo avec le PC (réseau trop fermé de ton côté ou du sien). Recharge la page ; si ça persiste, essaie sur une autre connexion.";
+          }
+        };
+        await pc.setRemoteDescription(data.sdp);
+        hasRemote = true;
+        for (const c of pendingIce.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+        await pc.setLocalDescription(await pc.createAnswer());
+        wsSend({ t: 'signal', data: { sdp: pc.localDescription.toJSON() } });
+      } else if (data.ice) {
+        if (pc && hasRemote) await pc.addIceCandidate(data.ice).catch(() => {});
+        else pendingIce.push(data.ice);
+      }
+    } catch (err) { /* offre invalide : ignoree */ }
+  }
+  video.addEventListener('playing', () => $('wait').classList.add('hidden'));
+
+  // ------------------------------------------------------------ qui a la main
+  function onState(s) {
+    state = s;
+    const ctrlV = s.viewers.find((v) => v.id === s.ctrl);
+    const mine = s.ctrl === myId;
+    $('people').textContent = 'Connectés : ' + s.viewers.map((v) => v.name).join(', ');
+    const st = $('status'), take = $('take');
+    if (mine) { st.className = 'me'; $('statusTxt').textContent = 'Tu as la main'; take.textContent = 'Rendre la main (F10)'; take.className = 'danger'; }
+    else if (ctrlV) { st.className = 'busy'; $('statusTxt').textContent = ctrlV.name + ' a la main'; take.textContent = 'Demander la main'; take.className = ''; }
+    else if (s.locked) { st.className = 'busy'; $('statusTxt').textContent = "Contrôle bloqué par l'hôte"; take.textContent = 'Prendre la main'; take.className = ''; }
+    else { st.className = 'free'; $('statusTxt').textContent = 'Personne n\'a la main'; take.textContent = 'Prendre la main'; take.className = 'primary'; }
+    setCtrlUi(mine);
+  }
+
+  function setCtrlUi(mine) {
+    const was = iAmCtrl;
+    iAmCtrl = mine;
+    if (mine && !was) {
+      lastInput = Date.now(); accX = accY = 0;
+      if (Date.now() < wantUntil) enterImmersive(); // on vient de cliquer sur le bouton : on enchaine
+      wantUntil = 0;
+    }
+    if (!mine) leaveImmersive();
+    refreshOverlay();
+    renderHud();
+  }
+
+  // Bandeau toujours visible sur l'image (meme en plein ecran) + cadre de couleur :
+  // vert = libre, orange = quelqu'un d'autre, bleu = toi.
+  function renderHud() {
+    const hud = $('hud'), frame = $('frame');
+    const ctrlV = state.viewers.find((v) => v.id === state.ctrl);
+    let cls = 'free', txt = "Personne n'a la main";
+    if (iAmCtrl) {
+      const left = Math.ceil(state.idleSec - (Date.now() - lastInput) / 1000);
+      if (!pointerLocked()) { cls = 'me'; txt = 'TU AS LA MAIN · clique sur l\'image pour piloter'; }
+      else if (left <= 10) { cls = 'warn'; txt = 'Main rendue dans ' + Math.max(0, left) + ' s si tu ne touches à rien'; }
+      else { cls = 'me'; txt = 'TU AS LA MAIN · F10 pour la rendre'; }
+    } else if (ctrlV) { cls = 'busy'; txt = ctrlV.name + ' a la main'; }
+    else if (state.locked) { cls = 'busy'; txt = "Contrôle bloqué par l'hôte"; }
+    hud.className = cls; hud.textContent = txt;
+    frame.className = cls;
+  }
+
+  function pointerLocked() { return document.pointerLockElement === stage; }
+
+  function lockPointer() {
+    try {
+      const p = stage.requestPointerLock({ unadjustedMovement: true });
+      if (p && p.catch) p.catch(() => { try { const q = stage.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (e) {} });
+    } catch (e) { try { stage.requestPointerLock(); } catch (e2) {} }
+  }
+
+  // Souris capturee, plein ecran, clavier reserve a la page. Jamais avant que le PC ait
+  // confirme qu'on a la main : sinon deux joueurs qui cliquent en meme temps se croient tous
+  // les deux aux commandes.
+  function enterImmersive() {
+    if (!iAmCtrl) return;
+    lockPointer();
+    const go = document.fullscreenElement ? Promise.resolve() : stage.requestFullscreen({ navigationUI: 'hide' });
+    Promise.resolve(go).then(() => {
+      if (!iAmCtrl) return leaveImmersive(); // la main a ete perdue pendant le passage en plein ecran
+      if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => {});
+      if (!pointerLocked()) lockPointer();
+    }).catch(() => {});
+  }
+
+  function leaveImmersive() {
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+
+  function refreshOverlay() {
+    $('clickme').classList.toggle('hidden', !(iAmCtrl && !pointerLocked()));
+  }
+
+  function release() { wsSend({ t: 'release' }); setCtrlUi(false); }
+
+  let wantUntil = 0;
+  $('take').onclick = () => {
+    if (iAmCtrl) return release();
+    wantUntil = Date.now() + 4000; // plein ecran seulement quand le PC aura repondu oui
+    wsSend({ t: 'take' });
+  };
+  $('clickme').onclick = () => { if (iAmCtrl) enterImmersive(); };
+  document.addEventListener('pointerlockchange', () => {
+    if (iAmCtrl && !pointerLocked()) sendInput(['r']); // plus de capture : on relache tout cote PC
+    refreshOverlay();
+  });
+  document.addEventListener('fullscreenchange', refreshOverlay);
+  window.addEventListener('blur', () => { if (iAmCtrl) release(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && iAmCtrl) release(); });
+
+  // ------------------------------------------------------------ clavier / souris -> PC
+  function sendInput(arr) {
+    const s = JSON.stringify(arr);
+    if (arr[0] === 'm' && dcMouse && dcMouse.readyState === 'open') dcMouse.send(s);
+    else if (dc && dc.readyState === 'open') dc.send(s);
+    else wsSend({ t: 'in', d: s });
+    if (arr[0] !== 'r') lastInput = Date.now();
+  }
+
+  // Mesures en bas a gauche : images par seconde recues et temps d'aller-retour avec le PC.
+  setInterval(async () => {
+    if (!pc) { $('net').textContent = ''; return; }
+    try {
+      const stats = await pc.getStats();
+      let fps = 0, rtt = null, direct = '';
+      stats.forEach((r) => {
+        if (r.type === 'inbound-rtp' && r.kind === 'video') fps = Math.round(r.framesPerSecond || 0);
+        if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded' && r.currentRoundTripTime != null) {
+          rtt = Math.round(r.currentRoundTripTime * 1000);
+          const loc = stats.get(r.localCandidateId);
+          if (loc && loc.candidateType === 'host') direct = ' · réseau local';
+        }
+      });
+      $('net').textContent = fps + ' images/s' + (rtt != null ? ' · ' + rtt + ' ms' : '') + direct;
+    } catch (e) {}
+  }, 1000);
+  const active = () => iAmCtrl && pointerLocked();
+
+  document.addEventListener('mousemove', (e) => {
+    if (!active()) return;
+    accX += e.movementX * sens; accY += e.movementY * sens;
+  });
+  setInterval(() => {
+    if (!active()) { accX = accY = 0; return; }
+    const dx = Math.trunc(accX), dy = Math.trunc(accY);
+    if (dx || dy) { accX -= dx; accY -= dy; sendInput(['m', dx, dy]); }
+  }, 8);
+  document.addEventListener('mousedown', (e) => { if (active()) { e.preventDefault(); sendInput(['b', e.button, 1]); } });
+  document.addEventListener('mouseup', (e) => { if (iAmCtrl) { e.preventDefault(); sendInput(['b', e.button, 0]); } });
+  document.addEventListener('wheel', (e) => {
+    if (!active()) return;
+    e.preventDefault();
+    if (e.deltaY) sendInput(['w', -Math.sign(e.deltaY)]);
+  }, { passive: false });
+  document.addEventListener('contextmenu', (e) => { if (iAmCtrl) e.preventDefault(); });
+
+  document.addEventListener('keydown', (e) => {
+    if (!iAmCtrl) return;
+    if (e.code === 'F10') { e.preventDefault(); return release(); }
+    if (!pointerLocked()) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    sendInput(['k', e.code === 'F9' ? 'Escape' : e.code, 1]);
+  });
+  document.addEventListener('keyup', (e) => {
+    if (!iAmCtrl || e.code === 'F10') return;
+    e.preventDefault();
+    sendInput(['k', e.code === 'F9' ? 'Escape' : e.code, 0]);
+  });
+
+  // Bandeau discret en haut : rappel de F10 puis compte a rebours avant la main rendue toute seule.
+  setInterval(renderHud, 500);
+
+  // ------------------------------------------------------------ interface
+  $('sens').oninput = () => { sens = parseFloat($('sens').value) || 1; localStorage.setItem('pm_sens', String(sens)); };
+  $('helpBtn').onclick = () => $('help').classList.remove('hidden');
+  $('helpClose').onclick = () => $('help').classList.add('hidden');
+
+  function join() {
+    myName = $('name').value.trim();
+    if (!myName) { $('loginErr').textContent = 'Mets un pseudo.'; return; }
+    if (!$('passWrap').classList.contains('hidden') && $('pass').value) pass = $('pass').value.trim();
+    if (!pass) { $('loginErr').textContent = 'Il manque le mot de passe.'; return; }
+    localStorage.setItem('pm_name', myName);
+    $('loginErr').textContent = '';
+    $('enter').disabled = true;
+    connect();
+  }
+  $('enter').onclick = join;
+  $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+  $('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+
+  // Accroches pour le test automatique (aucun effet en usage normal).
+  window.PM = {
+    join: (n) => { $('name').value = n; join(); },
+    take: () => wsSend({ t: 'take' }),
+    release: () => wsSend({ t: 'release' }),
+    raw: (arr) => { const s = JSON.stringify(arr); if (dc && dc.readyState === 'open') { dc.send(s); return 'dc'; } wsSend({ t: 'in', d: s }); return 'ws'; },
+    info: async () => {
+      const out = { id: myId, ctrl: state.ctrl, dc: dc ? dc.readyState : 'none', pc: pc ? pc.connectionState : 'none', frames: 0, w: 0, h: 0, codec: '' };
+      if (pc) {
+        const stats = await pc.getStats();
+        stats.forEach((r) => {
+          if (r.type === 'inbound-rtp' && r.kind === 'video') {
+            out.frames = r.framesDecoded || 0; out.w = r.frameWidth || 0; out.h = r.frameHeight || 0; out.fps = r.framesPerSecond || 0;
+            const c = stats.get(r.codecId); if (c) out.codec = c.mimeType;
+          }
+        });
+      }
+      return out;
+    },
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>PasseMain</title>
+<style>
+  :root { --bg:#14161b; --card:#1d2027; --line:#2c313b; --txt:#e8eaee; --dim:#9aa1ad; --acc:#4f8cff; --ok:#3ecf8e; --warn:#f5b041; --bad:#ef5b5b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 "Segoe UI", system-ui, sans-serif; padding:18px; user-select:none; }
+  h1 { font-size:20px; margin:0 0 2px; }
+  .sub { color:var(--dim); margin-bottom:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+  .card h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; font-weight:600; }
+  .link { font:13px Consolas, monospace; background:#0f1115; border:1px solid var(--line); border-radius:6px; padding:9px 10px; word-break:break-all; user-select:text; min-height:38px; }
+  button { font:inherit; color:var(--txt); background:#2a2f3a; border:1px solid var(--line); border-radius:7px; padding:8px 12px; cursor:pointer; }
+  button:hover { background:#343a47; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button.primary:hover { filter:brightness(1.1); }
+  button.on { background:var(--bad); border-color:var(--bad); color:#fff; }
+  button:disabled { opacity:.45; cursor:default; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; background:var(--dim); }
+  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); }
+  li:last-child { border-bottom:0; }
+  .badge { background:var(--ok); color:#06281a; border-radius:20px; padding:1px 9px; font-size:12px; font-weight:700; }
+  .empty { color:var(--dim); }
+  select { font:inherit; color:var(--txt); background:#2a2f3a; border:1px solid var(--line); border-radius:7px; padding:6px 8px; }
+  label { color:var(--dim); }
+  .alert { background:#3a2323; border:1px solid var(--bad); border-radius:8px; padding:10px 12px; margin-bottom:12px; }
+  .hidden { display:none; }
+  .who { font-size:16px; font-weight:600; }
+</style>
+</head>
+<body>
+  <h1>PasseMain</h1>
+  <div class="sub">Laisse cette fenêtre ouverte (réduite) et le jeu au premier plan.</div>
+
+  <div id="alertCapture" class="alert hidden">La capture d'écran n'a pas démarré. Ferme et relance PasseMain.</div>
+  <div id="alertBlocked" class="alert hidden">Windows refuse les touches envoyées au jeu : le jeu tourne sûrement en administrateur. Ferme PasseMain puis relance-le avec clic droit → « Exécuter en tant qu'administrateur ».</div>
+  <div id="alertDry" class="alert hidden">Mode test : aucune touche n'est réellement envoyée.</div>
+
+  <div class="card">
+    <h2>Lien à envoyer aux amis</h2>
+    <div><span id="tunDot" class="dot"></span><span id="tunTxt">Démarrage…</span></div>
+    <div class="row"><div id="link" class="link" style="flex:1"></div></div>
+    <div class="row">
+      <button id="copy" class="primary" disabled>Copier le lien</button>
+      <button id="newpass" title="Fabrique un nouveau mot de passe et déconnecte tout le monde">Changer le mot de passe</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Qui a la main</h2>
+    <div id="who" class="who">Personne</div>
+    <div class="row">
+      <button id="revoke" disabled>Reprendre la main</button>
+      <button id="lock">Bloquer le contrôle</button>
+    </div>
+    <div id="stats" style="color:var(--dim); font-size:12px; margin-top:10px"></div>
+  </div>
+
+  <div id="fwBox" class="card hidden">
+    <h2>Ami sur la même box que ce PC</h2>
+    <div>S'il n'arrive pas à voir l'écran alors que les autres oui, clique ici puis réponds « Oui » à Windows. À faire une seule fois.</div>
+    <div class="row"><button id="fw" class="primary">Autoriser le réseau local</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Connectés (<span id="count">0</span>)</h2>
+    <ul id="list"><li class="empty">Personne pour l'instant.</li></ul>
+  </div>
+
+  <div class="card">
+    <h2>Réglages</h2>
+    <div class="row" style="margin-top:0">
+      <label for="idle">Main rendue toute seule après</label>
+      <select id="idle">
+        <option value="15">15 s sans rien toucher</option>
+        <option value="30">30 s sans rien toucher</option>
+        <option value="60">1 min sans rien toucher</option>
+        <option value="120">2 min sans rien toucher</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="quality">Image pour celui qui a la main</label>
+      <select id="quality">
+        <option value="720">Fluide (720p)</option>
+        <option value="1080">Nette (1080p)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>PC sans personne devant</h2>
+    <div class="row" style="margin-top:0">
+      <input id="autostart" type="checkbox"><label for="autostart">Lancer PasseMain au démarrage de Windows</label>
+    </div>
+    <div class="row">
+      <label for="sleep">Mettre le PC en veille quand plus personne n'est connecté</label>
+      <select id="sleep">
+        <option value="0">Jamais</option>
+        <option value="15">Après 15 min</option>
+        <option value="30">Après 30 min</option>
+        <option value="60">Après 1 h</option>
+      </select>
+    </div>
+    <div style="margin-top:14px"><label for="webhook">Poster le lien tout seul sur Discord (lien de webhook du salon)</label></div>
+    <div class="row" style="margin-top:6px">
+      <input id="webhook" type="password" placeholder="https://discord.com/api/webhooks/…" style="flex:1; min-width:200px; font:inherit; color:var(--txt); background:#0f1115; border:1px solid var(--line); border-radius:7px; padding:7px 9px;">
+      <button id="webhookSave">Enregistrer et tester</button>
+    </div>
+    <div id="webhookMsg" style="color:var(--dim); font-size:12px; margin-top:6px"></div>
+    <div style="margin-top:14px; color:var(--dim)">Adresse à donner au téléphone relais pour le réveil à distance :</div>
+    <div id="macs" class="link" style="margin-top:6px"></div>
+  </div>
+
+  <div id="ver" style="color:var(--dim); font-size:12px; text-align:center"></div>
+<script src="host.js"></script>
+</body>
+</html>

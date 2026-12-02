@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PasseMain - Mode d'emploi</title>
+<style>
+  body { margin:0; background:#f4f5f7; color:#1c1f26; font:17px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:32px 20px 60px; }
+  h1 { font-size:34px; margin:0 0 6px; }
+  .lead { color:#555c69; margin:0 0 28px; font-size:19px; }
+  h2 { font-size:23px; margin:38px 0 12px; padding-top:18px; border-top:2px solid #dfe2e8; }
+  .card { background:#fff; border:1px solid #dfe2e8; border-radius:12px; padding:6px 22px; margin:14px 0; }
+  ol { padding-left:0; list-style:none; counter-reset:n; }
+  ol > li { counter-increment:n; position:relative; padding:10px 0 10px 52px; border-bottom:1px solid #eceef2; }
+  ol > li:last-child { border-bottom:0; }
+  ol > li::before { content:counter(n); position:absolute; left:0; top:9px; width:34px; height:34px; border-radius:50%; background:#2f6fed; color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  kbd { background:#fff; border:1px solid #c5cad3; border-bottom-width:3px; border-radius:6px; padding:1px 9px; font:15px Consolas, monospace; white-space:nowrap; }
+  .btn { background:#2f6fed; color:#fff; border-radius:6px; padding:2px 10px; font-weight:600; white-space:nowrap; }
+  .tip { background:#eaf2ff; border-left:4px solid #2f6fed; border-radius:8px; padding:12px 16px; margin:14px 0; }
+  .warn { background:#fff4e0; border-left:4px solid #e89a17; border-radius:8px; padding:12px 16px; margin:14px 0; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid #dfe2e8; border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:11px 14px; border-bottom:1px solid #eceef2; vertical-align:top; }
+  th { background:#eef0f4; font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:#555c69; }
+  tr:last-child td { border-bottom:0; }
+  td:first-child { width:42%; font-weight:600; }
+  .small { color:#555c69; font-size:15px; }
+  h3 { font-size:18px; margin:24px 0 8px; }
+  ol kbd { display:inline-block; margin-top:4px; word-break:break-all; white-space:normal; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PasseMain</h1>
+  <p class="lead">Un PC que tout le groupe peut piloter à distance, <b>un seul à la fois</b>. Tu prends la main, tu ouvres la porte ou tu fais tes achats, tu rends la main.</p>
+
+  <h2>A. Sur le PC portable — installation (une seule fois)</h2>
+  <div class="card"><ol>
+    <li>Copie le fichier <b>PasseMain.zip</b> sur le portable et fais clic droit → <b>Extraire tout</b>. Mets le dossier où tu veux (le Bureau, par exemple).</li>
+    <li>Ouvre le dossier et double-clique sur <b>PasseMain.exe</b>.</li>
+    <li>La première fois, Windows peut afficher un écran bleu « Windows a protégé votre ordinateur ». Clique sur <b>Informations complémentaires</b>, puis sur <b>Exécuter quand même</b>. C'est normal : l'appli est faite maison, elle n'est pas signée.</li>
+  </ol></div>
+  <p class="small">Rien d'autre à installer, aucun réglage de box à faire.</p>
+
+  <h2>B. Sur le PC portable — à chaque soirée</h2>
+  <div class="card"><ol>
+    <li>Lance le jeu et connecte le personnage propriétaire. Dans les options du jeu, choisis l'affichage <b>Fenêtré sans bordure</b> si c'est proposé.</li>
+    <li>Lance <b>PasseMain.exe</b>. Au bout de quelques secondes, un lien apparaît.</li>
+    <li>Clique sur <span class="btn">Copier le lien</span> et colle-le dans votre Discord.</li>
+    <li>Réduis la fenêtre PasseMain (ne la ferme pas) et <b>clique une fois dans le jeu</b> pour qu'il soit au premier plan.</li>
+  </ol></div>
+  <div class="tip">Le lien <b>change à chaque lancement</b> de PasseMain : il faut le recoller dans Discord à chaque soirée. Le mot de passe est déjà dedans, les amis n'ont rien à taper.</div>
+  <p>Dans la fenêtre PasseMain, celui qui est à côté du portable peut aussi :</p>
+  <table>
+    <tr><th>Bouton</th><th>Effet</th></tr>
+    <tr><td>Reprendre la main</td><td>Retire tout de suite le contrôle à celui qui l'a.</td></tr>
+    <tr><td>Bloquer le contrôle</td><td>Plus personne ne peut prendre la main tant que ce n'est pas débloqué. Les amis voient toujours l'écran.</td></tr>
+    <tr><td>Changer le mot de passe</td><td>Déconnecte tout le monde et fabrique un nouveau lien. À faire si le lien a fuité.</td></tr>
+    <tr><td>Réglages</td><td>Délai avant que la main soit rendue toute seule, et qualité de l'image.</td></tr>
+  </table>
+
+  <h2>C. Pour les joueurs — prendre la main</h2>
+  <div class="card"><ol>
+    <li>Ouvre le lien reçu sur Discord dans <b>Chrome, Edge, Brave ou Opera</b>. Mets ton pseudo, clique sur <b>Entrer</b>. Tu vois l'écran du portable en direct.</li>
+    <li>Quand tu as besoin du portable, clique sur <span class="btn">Prendre la main</span>. La page passe en plein écran : ta souris et ton clavier pilotent le personnage, comme si tu étais devant.</li>
+    <li>Ouvre ta porte, fais tes achats.</li>
+    <li>Appuie sur <kbd>F10</kbd> pour <b>rendre la main</b>.</li>
+  </ol></div>
+  <table>
+    <tr><th>Touche</th><th>Effet</th></tr>
+    <tr><td><kbd>F10</kbd></td><td>Rendre la main.</td></tr>
+    <tr><td><kbd>F9</kbd></td><td>Envoie « Échap » au jeu. À utiliser si ta vraie touche Échap te fait sortir du plein écran au lieu d'ouvrir le menu du jeu.</td></tr>
+    <tr><td>Curseur « Souris » en haut</td><td>Règle la vitesse de la souris quand tu pilotes.</td></tr>
+  </table>
+  <div class="tip">
+    <b>Bon à savoir</b><br>
+    • Si quelqu'un a déjà la main, le bouton devient « Demander la main » : il reçoit un message disant que tu attends.<br>
+    • Si tu ne touches à rien pendant 30 secondes, la main est rendue toute seule.<br>
+    • Si tu changes de fenêtre (Alt+Tab), la main est rendue aussi.<br>
+    • Tant que tu ne pilotes pas, l'image est allégée exprès pour ne pas ralentir le portable. Elle devient nette et fluide dès que tu prends la main.
+  </div>
+
+  <h2>D. Si ça ne marche pas</h2>
+  <table>
+    <tr><th>Problème</th><th>Solution</th></tr>
+    <tr><td>Je pilote mais rien ne bouge dans le jeu</td><td>Sur le portable, clique une fois dans le jeu pour le remettre au premier plan. Si un message rouge apparaît dans PasseMain, ferme-le et relance-le par clic droit → <b>Exécuter en tant qu'administrateur</b>.</td></tr>
+    <tr><td>La page affiche « Connexion perdue »</td><td>PasseMain a été fermé ou relancé sur le portable : demande le nouveau lien.</td></tr>
+    <tr><td>Écran noir, « Impossible d'établir la liaison vidéo »</td><td>Recharge la page. Si ça continue, c'est ta connexion qui bloque (partage 4G, réseau d'école ou d'entreprise) : essaie depuis une autre connexion.</td></tr>
+    <tr><td>Un ami sur la même box que le portable ne voit pas l'écran (les autres oui)</td><td>Dans PasseMain, clique sur <b>Autoriser le réseau local</b> et réponds « Oui » à Windows. À faire une seule fois ; à refaire si tu déplaces le dossier PasseMain.</td></tr>
+    <tr><td>Avoir la dernière version</td><td>Rien à faire : à chaque lancement, PasseMain regarde s'il existe une version plus récente, l'installe et se relance tout seul (quelques secondes). Le numéro de version est affiché tout en bas de sa fenêtre.</td></tr>
+    <tr><td>L'image saccade pour celui qui pilote</td><td>Dans PasseMain, mets l'image sur « Fluide (720p) ». Vérifie aussi que le portable est branché sur secteur et, si possible, en câble plutôt qu'en Wi-Fi.</td></tr>
+    <tr><td>Ma touche Échap ferme le plein écran</td><td>Utilise <kbd>F9</kbd> à la place, ou passe sur Chrome ou Edge.</td></tr>
+    <tr><td>Le lien ne s'affiche pas dans PasseMain</td><td>Vérifie qu'Internet marche sur le portable. PasseMain réessaie tout seul toutes les 5 secondes.</td></tr>
+    <tr><td>L'écran du portable s'éteint</td><td>PasseMain l'empêche de se mettre en veille tant qu'il est ouvert. Laisse juste le capot ouvert et le chargeur branché.</td></tr>
+  </table>
+
+  <h2>E. Utiliser le PC quand personne n'est devant</h2>
+  <p>Dans la fenêtre PasseMain, le cadre <b>« PC sans personne devant »</b> règle trois choses :</p>
+  <table>
+    <tr><th>Réglage</th><th>À quoi ça sert</th></tr>
+    <tr><td>Lancer PasseMain au démarrage de Windows</td><td>Si le PC redémarre, PasseMain revient tout seul.</td></tr>
+    <tr><td>Mettre le PC en veille quand plus personne n'est connecté</td><td>Le PC se rendort tout seul après le délai choisi, s'il n'y a plus aucun ami connecté et que personne ne touche au PC.</td></tr>
+    <tr><td>Poster le lien tout seul sur Discord</td><td>Dès que le lien est prêt (au lancement et à chaque réveil), PasseMain l'écrit dans un salon Discord. Pour obtenir le lien de webhook : dans Discord, <b>Modifier le salon → Intégrations → Webhooks → Nouveau webhook → Copier l'URL du webhook</b>, puis colle-le dans PasseMain et clique sur « Enregistrer et tester ».</td></tr>
+  </table>
+  <div class="warn">Choisis un salon que seul votre groupe peut lire : le lien posté contient le mot de passe.</div>
+
+  <h2>F. Réveiller le PC à distance</h2>
+  <p>Le PC reste en veille. Un vieux téléphone Android, laissé branché sur le Wi-Fi de la maison, le réveille quand l'un de vous clique sur un lien.</p>
+
+  <h3>1. Préparer le PC (une seule fois)</h3>
+  <div class="card"><ol>
+    <li>Branche le PC à la box avec un <b>câble Ethernet</b> et laisse-le sur secteur. Le réveil ne marche pas en Wi-Fi.</li>
+    <li>Ouvre le <b>Gestionnaire de périphériques</b> → <b>Cartes réseau</b> → double-clic sur la carte Ethernet (souvent « Realtek » ou « Intel »). Onglet <b>Gestion de l'alimentation</b> : coche « Autoriser ce périphérique à sortir l'ordinateur du mode veille » et « Autoriser uniquement un paquet magique ». Onglet <b>Avancé</b> : mets « Wake on Magic Packet » sur Activé.</li>
+    <li><b>Paramètres → Comptes → Options de connexion</b> : règle « Si vous vous êtes absenté, quand Windows doit-il vous demander de vous reconnecter ? » sur <b>Jamais</b>. Sinon le PC se réveille sur l'écran de mot de passe.</li>
+    <li>Règle la fermeture du capot sur « Ne rien faire », ou laisse-le ouvert.</li>
+    <li>Dans PasseMain, note la ligne <b>« Adresse à donner au téléphone relais »</b> (du genre <kbd>A1:B2:C3:D4:E5:F6</kbd>).</li>
+  </ol></div>
+  <div class="tip">Pour « éteindre » le PC, utilise toujours <b>Mettre en veille</b>, jamais « Arrêter » : depuis un arrêt complet, la plupart des portables ne se réveillent pas.</div>
+
+  <h3>2. Préparer le vieux téléphone Android (une seule fois)</h3>
+  <div class="card"><ol>
+    <li>Connecte-le au Wi-Fi de la maison et laisse-le branché sur son chargeur.</li>
+    <li>Installe l'appli <b>F-Droid</b> depuis <kbd>f-droid.org</kbd>, puis, dans F-Droid, installe <b>Termux</b> et <b>Termux:Boot</b>. Ouvre Termux:Boot une fois, puis referme-le.</li>
+    <li>Ouvre <b>Termux</b> et tape ces trois lignes, en validant chacune avec Entrée :<br>
+      <kbd>pkg update -y &amp;&amp; pkg install -y python</kbd><br>
+      <kbd>curl -L -o reveil.py https://raw.githubusercontent.com/RedRiot1000/passemain/main/telephone/reveil.py</kbd><br>
+      <kbd>python reveil.py</kbd></li>
+    <li>Il demande l'adresse du PC : tape celle notée à l'étape 1.</li>
+    <li>Il affiche un <b>lien</b>. Envoie-le sur Discord et épingle-le : c'est le bouton « Réveiller le PC » de tout le groupe.</li>
+    <li>Dans les réglages Android, <b>Applications → Termux → Batterie</b> : choisis « Sans restriction » (pareil pour Termux:Boot). Sinon Android coupe le relais au bout de quelques heures.</li>
+  </ol></div>
+  <p class="small">Si le téléphone redémarre, le relais repart tout seul. Pour vérifier qu'il tourne : ouvre Termux, tu dois voir « Le relais attend les ordres ».</p>
+
+  <h3>3. Au quotidien</h3>
+  <div class="card"><ol>
+    <li>Clique sur le lien épinglé, puis sur <b>Réveiller le PC</b>.</li>
+    <li>Attends environ 30 secondes. Le lien PasseMain arrive sur Discord (si le réglage est fait) ; sinon le dernier lien marche encore tant que PasseMain n'a pas été relancé.</li>
+    <li>Quand tout le monde est parti, le PC se rendort tout seul (si le réglage est fait).</li>
+  </ol></div>
+  <table>
+    <tr><th>Problème</th><th>Solution</th></tr>
+    <tr><td>La page dit « Le téléphone relais ne répond pas »</td><td>Le téléphone est éteint, n'a plus de Wi-Fi, ou Android a coupé Termux. Rouvre Termux et tape <kbd>python reveil.py</kbd>, puis revois le réglage de batterie.</td></tr>
+    <tr><td>La page dit « Signal envoyé » mais le PC ne se réveille pas</td><td>Vérifie le câble Ethernet et les réglages de l'étape 1. Sur certains PC, il faut aussi activer « Wake on LAN » dans le BIOS. Pour tester sur place : dans Termux, <kbd>python reveil.py --test</kbd>.</td></tr>
+    <tr><td>Le PC a changé, ou l'adresse a été mal tapée</td><td>Dans Termux : <kbd>python reveil.py --reset</kbd>, puis <kbd>python reveil.py</kbd>. Le lien change : il faut le réépingler.</td></tr>
+  </table>
+  <div class="warn">Un téléphone branché en permanence use sa batterie, qui peut gonfler avec le temps. Active la limite de charge à 80 % s'il la propose, et jette-lui un œil de temps en temps.</div>
+
+  <h2>G. Sécurité</h2>
+  <div class="warn">
+    Celui qui a la main contrôle <b>tout le portable</b>, pas seulement le jeu. Ne donne le lien qu'aux amis du groupe, et ne laisse rien de personnel ouvert sur ce PC. Les touches qui feraient quitter le jeu (touche Windows, Alt+F4, Alt+Tab) sont bloquées. Fermer PasseMain coupe tout immédiatement.
+  </div>
+</main>
+</body>
+</html>

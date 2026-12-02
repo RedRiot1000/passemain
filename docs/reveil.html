@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Réveiller le PC</title>
+<style>
+  :root { --bg:#0e1014; --card:#1d2027; --line:#2c313b; --txt:#e8eaee; --dim:#9aa1ad; --acc:#4f8cff; --ok:#3ecf8e; --warn:#f5b041; --bad:#ef5b5b; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--txt); font:17px/1.5 "Segoe UI", system-ui, sans-serif; padding:16px; }
+  main { width:min(440px, 100%); background:var(--card); border:1px solid var(--line); border-radius:16px; padding:28px; text-align:center; }
+  h1 { margin:0 0 6px; font-size:26px; }
+  p { color:var(--dim); margin:0 0 20px; }
+  button { font:inherit; font-size:20px; font-weight:700; color:#fff; background:var(--acc); border:0; border-radius:12px; padding:16px 20px; width:100%; cursor:pointer; }
+  button:hover { filter:brightness(1.1); }
+  button:disabled { opacity:.5; cursor:default; }
+  #msg { margin-top:18px; min-height:52px; font-weight:600; }
+  #msg.ok { color:var(--ok); } #msg.warn { color:var(--warn); } #msg.bad { color:var(--bad); }
+  small { display:block; color:var(--dim); margin-top:18px; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Réveiller le PC</h1>
+  <p>Le PC partagé dort. Un clic et le téléphone relais le réveille.</p>
+  <button id="go">Réveiller le PC</button>
+  <div id="msg"></div>
+  <small>Le PC met environ 30 secondes à se réveiller. Le lien PasseMain arrive ensuite sur Discord, ou réutilise le dernier.</small>
+</main>
+<script>
+'use strict';
+(function () {
+  const SERVER = 'https://ntfy.sh';
+  const btn = document.getElementById('go'), msg = document.getElementById('msg');
+  const code = location.hash.slice(1);
+  const say = (text, cls) => { msg.textContent = text; msg.className = cls || ''; };
+
+  if (!/^[a-z0-9]{16,40}$/.test(code)) {
+    btn.disabled = true;
+    say("Lien incomplet : il manque le code à la fin. Recopie le lien épinglé dans Discord en entier.", 'bad');
+    return;
+  }
+  const topic = 'pm-' + code;
+
+  btn.onclick = async () => {
+    btn.disabled = true;
+    say('Envoi de l\'ordre au téléphone relais…');
+    let done = false, es = null;
+    const finish = (text, cls) => { if (done) return; done = true; if (es) es.close(); say(text, cls); setTimeout(() => { btn.disabled = false; }, 8000); };
+    try {
+      // On ecoute la reponse du relais avant d'envoyer l'ordre, pour ne pas la rater.
+      es = new EventSource(SERVER + '/' + topic + '-etat/sse');
+      es.onmessage = (e) => {
+        let m = '';
+        try { m = JSON.parse(e.data).message; } catch (err) {}
+        if (m === 'ok') finish('Signal envoyé au PC. Il se réveille, compte 30 secondes.', 'ok');
+        else if (m === 'echec') finish("Le téléphone relais n'a pas pu envoyer le signal (plus de Wi-Fi ?).", 'bad');
+      };
+      await new Promise((r) => setTimeout(r, 700));
+      const r = await fetch(SERVER + '/' + topic, { method: 'POST', body: 'reveil' });
+      if (!r.ok) return finish("L'ordre n'a pas pu partir. Réessaie dans une minute.", 'bad');
+      say('Ordre envoyé, attente de la réponse du téléphone relais…');
+      setTimeout(() => finish("Le téléphone relais ne répond pas : il est peut-être éteint, sans Wi-Fi, ou Termux a été fermé. Préviens celui chez qui il est.", 'warn'), 12000);
+    } catch (e) {
+      finish("Impossible d'envoyer l'ordre (Internet ?). Réessaie.", 'bad');
+    }
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+// Test automatique sans fenetre visible : npm run selftest
+// Ouvre deux joueurs caches sur la page, verifie la video, la prise de main unique,
+// le passage des touches (mode a blanc : rien n'est reellement envoye au PC) et le filtrage.
+const { BrowserWindow } = require('electron');
+
+exports.run = async function run({ port, pass, dryLines, getCtrl, app }) {
+  const results = [];
+  const check = (name, ok, detail) => { results.push(ok); console.log(`${ok ? 'OK  ' : 'ECHEC'} ${name}${detail ? ' - ' + detail : ''}`); };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(200); } return false; };
+
+  const open = async (name, usePass) => {
+    const w = new BrowserWindow({ show: false, width: 1280, height: 720, webPreferences: { backgroundThrottling: false } });
+    await w.loadURL(`http://127.0.0.1:${port}/#${usePass}`);
+    await w.webContents.executeJavaScript(`PM.join(${JSON.stringify(name)})`);
+    return w;
+  };
+  const js = (w, code) => w.webContents.executeJavaScript(code);
+  const info = (w) => js(w, 'PM.info()');
+
+  try {
+    const bad = await open('Intrus', 'mauvais-mot-de-passe');
+    await sleep(1500);
+    check('mauvais mot de passe refuse', (await info(bad)).id === null);
+    bad.destroy();
+
+    const a = await open('Alice', pass);
+    const b = await open('Bob', pass);
+    check('Alice connectee', await until(async () => (await info(a)).id !== null, 5000));
+    check('Bob connecte', await until(async () => (await info(b)).id !== null, 5000));
+
+    const videoOk = await until(async () => (await info(a)).frames > 5 && (await info(b)).frames > 5, 20000);
+    const ia = await info(a), ib = await info(b);
+    check('video recue par les deux', videoOk, `Alice ${ia.w}x${ia.h} ${ia.codec}, Bob ${ib.w}x${ib.h}`);
+    check('canal des touches ouvert', ia.dc === 'open' && ib.dc === 'open', `${ia.dc}/${ib.dc}`);
+
+    // Sans la main, rien ne passe.
+    await js(a, `PM.raw(['k','KeyE',1]); PM.raw(['k','KeyE',0])`);
+    await sleep(400);
+    check('touches ignorees sans la main', dryLines.length === 0, dryLines.join(' | '));
+
+    await js(a, 'PM.take()');
+    check('Alice prend la main', await until(() => getCtrl() === ia.id, 3000));
+    await js(b, 'PM.take()');
+    await sleep(500);
+    check('Bob ne peut pas la prendre en meme temps', getCtrl() === ia.id);
+
+    dryLines.length = 0;
+    await js(a, `PM.raw(['m',12,-7]); PM.raw(['k','KeyE',1]); PM.raw(['k','KeyE',0]); PM.raw(['b',0,1]); PM.raw(['b',0,0]); PM.raw(['w',-1]); PM.raw(['k','ArrowUp',1])`);
+    await js(b, `PM.raw(['k','KeyZ',1])`);
+    await sleep(600);
+    const expected = ['m 12 -7', 'k 18 0 1', 'k 18 0 0', 'b 0 1', 'b 0 0', 'w -120', 'k 72 1 1'];
+    check('touches et souris d\'Alice transmises', JSON.stringify(dryLines) === JSON.stringify(expected), dryLines.join(' | '));
+
+    // La qualite monte pour celui qui a la main.
+    const hi = await until(async () => (await info(a)).h >= 700, 8000);
+    // Bob monte par paliers jusqu'a 360p selon le debit estime, et seulement si l'ecran bouge :
+    // on verifie juste qu'il reste sous le plafond. Attente courte, sinon Alice perd la main (inactivite).
+    await until(async () => (await info(b)).h >= 300, 8000);
+    const qa = await info(a), qb = await info(b);
+    check('image pleine qualite pour Alice, allegee pour Bob', hi && qb.h > 0 && qb.h <= 360, `Alice ${qa.w}x${qa.h} ${qa.fps}i/s, Bob ${qb.w}x${qb.h} ${qb.fps}i/s`);
+
+    // Combinaisons interdites : Alt+F4, touche Windows.
+    dryLines.length = 0;
+    await js(a, `PM.raw(['k','AltLeft',1]); PM.raw(['k','F4',1]); PM.raw(['k','MetaLeft',1]); PM.raw(['k','Tab',1])`);
+    await sleep(400);
+    check('Alt+F4, Alt+Tab et touche Windows bloques', JSON.stringify(dryLines) === JSON.stringify(['k 56 0 1']), dryLines.join(' | '));
+
+    // En rendant la main, tout ce qui etait enfonce est relache (ArrowUp et Alt ici).
+    dryLines.length = 0;
+    await js(a, 'PM.release()');
+    check('Alice rend la main', await until(() => getCtrl() === null, 3000));
+    await sleep(300);
+    check('touches restees enfoncees relachees', dryLines.includes('k 72 1 0') && dryLines.includes('k 56 0 0'), dryLines.join(' | '));
+
+    await js(b, 'PM.take()');
+    check('Bob peut la prendre ensuite', await until(() => getCtrl() === ib.id, 3000));
+    b.destroy();
+    check('la main se libere quand Bob part', await until(() => getCtrl() === null, 3000));
+    a.destroy();
+  } catch (e) {
+    check('test interrompu', false, e && e.message);
+  }
+
+  const failed = results.filter((r) => !r).length;
+  console.log(failed ? `\n${failed} echec(s)` : '\nTout est bon.');
+  app.exit(failed ? 1 : 0);
+};
