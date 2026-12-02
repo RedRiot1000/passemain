@@ -23,7 +23,10 @@ git push origin "v$Version"
 $ErrorActionPreference = 'Stop'
 
 # Jeton GitHub deja enregistre par Git sur ce PC (jamais affiche).
-$cred = cmd /c "(echo protocol=https& echo host=github.com) | git credential fill 2>nul"
+$ask = Join-Path $env:TEMP 'pm-cred.txt'
+[IO.File]::WriteAllText($ask, "protocol=https`nhost=github.com`n`n", (New-Object Text.ASCIIEncoding))
+$cred = cmd /c "git credential fill < `"$ask`" 2>nul"
+Remove-Item $ask -Force
 $token = ($cred | Where-Object { $_ -like 'password=*' }) -replace '^password=', ''
 if (-not $token) { throw 'Pas de jeton GitHub enregistre dans Git.' }
 $h = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'passemain-release' }
