@@ -90,6 +90,26 @@ exports.run = async function run({ port, pass, dryLines, getCtrl, app, hostJs, g
     const st = getStatus();
     check('etat du PC : allume, 2 connectes, Alice a la main', st.on === true && st.n === 2 && st.ctrl === 'Alice' && st.gameName === 'Jeu de test' && st.link === undefined, JSON.stringify(st));
 
+    // Chat : Bob ecrit, tout le monde le lit, Alice (qui pilote) le voit pose sur son image.
+    await js(b, `PM.chat('  la porte de gauche <b>stp</b>  ')`);
+    await sleep(600);
+    await js(b, `PM.chat('')`);
+    await js(a, `PM.chat('ok')`);
+    await sleep(600);
+    check('chat recu par les deux', (await js(a, 'PM.chats()')) === 2 && (await js(b, 'PM.chats()')) === 2);
+    check('message affiche tel quel, sans etre interprete', (await js(a, 'PM.chatText()')).includes('la porte de gauche <b>stp</b>') && await js(a, `document.querySelector('#chatList b + b') === null`));
+    check('celui qui pilote voit le message sur son image', await js(a, `document.querySelectorAll('#chatOver .cmsg').length >= 1 && document.querySelector('#chatOver .cmsg').textContent.includes('Bob')`));
+    if (process.env.PM_SNAP) { // captures des deux pages pour relire le rendu (fenetres cachees)
+      const fs = require('fs'), path = require('path');
+      for (const [n, w] of [['pilote', a], ['spectateur', b]]) {
+        try { fs.writeFileSync(path.join(process.env.PM_SNAP, n + '.png'), (await w.capturePage()).toPNG()); } catch (e) { console.log('capture impossible : ' + e.message); }
+      }
+    }
+    const c = await open('Chloe', pass);
+    check('celui qui arrive recoit les derniers messages', await until(async () => (await js(c, 'PM.chats()')) === 2, 4000));
+    c.destroy();
+    await sleep(300);
+
     // Combinaisons interdites : Alt+F4, touche Windows.
     dryLines.length = 0;
     await js(a, `PM.raw(['k','AltLeft',1]); PM.raw(['k','F4',1]); PM.raw(['k','MetaLeft',1]); PM.raw(['k','Tab',1])`);

@@ -74,6 +74,7 @@ let locked = false;        // l'hote bloque toute prise de main
 const pressedKeys = new Map(); // "scan:ext" -> [scan, ext]
 const pressedButtons = new Set();
 const dryLines = [];
+const chatLog = [];        // 50 derniers messages du chat (garde en memoire seulement, perdu a la fermeture)
 
 function newPass() {
   const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -377,6 +378,7 @@ function startServer() {
           id = String(nextId++);
           viewers.set(id, { ws, name, alive: true });
           send(ws, { t: 'welcome', id });
+          if (chatLog.length) send(ws, { t: 'chatlog', list: chatLog }); // les derniers messages, pour celui qui arrive
           toRenderer({ t: 'join', id });
           toastAll(`${name} vient d'arriver.`, id);
           pushState();
@@ -388,6 +390,17 @@ function startServer() {
           case 'take': takeControl(id); break;
           case 'release': releaseControl(id); break;
           case 'launch': launchGame(id); break;
+          case 'chat': { // message ecrit par un joueur, montre a tous (y compris a celui qui pilote)
+            const v = viewers.get(id);
+            const text = String(m.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
+            if (!v || !text || Date.now() - (v.lastChat || 0) < 500) break;
+            v.lastChat = Date.now();
+            const msg = { t: 'chat', id, name: v.name, text, ts: Date.now() };
+            chatLog.push(msg);
+            if (chatLog.length > 50) chatLog.shift();
+            for (const [, o] of viewers) send(o.ws, msg);
+            break;
+          }
           case 'ping': { // un spectateur montre un endroit de l'image a tout le monde
             const v = viewers.get(id);
             const x = Number(m.x), y = Number(m.y);
