@@ -1,7 +1,7 @@
 // PasseMain - appli hote (tourne sur le PC a partager).
 // Role : sert la page des joueurs, verifie le mot de passe, decide qui a la main,
 // relaie la mise en relation WebRTC et rejoue clavier / souris via inputhelper.exe.
-const { app, BrowserWindow, ipcMain, session, desktopCapturer, clipboard, powerSaveBlocker, powerMonitor, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, session, desktopCapturer, clipboard, powerSaveBlocker, powerMonitor, screen, shell } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -51,7 +51,9 @@ const KEYS = {
 // Les touches Windows ne sont volontairement pas dans la table : elles feraient sortir du jeu.
 
 // ---------------------------------------------------------------- etat
-let config = { pass: '', idleSec: 30, discordWebhook: '', sleepMin: 0 };
+let config = { pass: '', idleSec: 30, discordWebhook: '', sleepMin: 0, gameId: '', gameName: '', gameDir: '' };
+let steamGames = [];      // jeux Steam installes sur ce PC : [{ id, name, dir }]
+let lastLaunch = 0;
 let emptySince = Date.now(); // depuis quand plus personne n'est connecte
 let updatedTo = process.argv.includes('--updated');
 let configFile = null;
@@ -89,6 +91,8 @@ function loadConfig() {
   config.idleSec = Math.min(300, Math.max(10, parseInt(config.idleSec, 10) || 30));
   config.sleepMin = [0, 15, 30, 60].includes(Number(config.sleepMin)) ? Number(config.sleepMin) : 0;
   if (!webhookOk(config.discordWebhook)) config.discordWebhook = '';
+  if (!/^\d{1,10}$/.test(String(config.gameId))) { config.gameId = ''; config.gameName = ''; config.gameDir = ''; }
+  if (SELFTEST) { config.gameId = '1'; config.gameName = 'Jeu de test'; }
   saveConfig();
 }
 
@@ -261,7 +265,7 @@ function releaseControl(id, why) {
 
 function pushState() {
   const list = [...viewers].map(([id, v]) => ({ id, name: v.name }));
-  for (const [, v] of viewers) send(v.ws, { t: 'state', viewers: list, ctrl, locked, idleSec: config.idleSec });
+  for (const [, v] of viewers) send(v.ws, { t: 'state', viewers: list, ctrl, locked, idleSec: config.idleSec, game: config.gameId ? config.gameName : '' });
   if (win && !win.isDestroyed()) {
     win.webContents.send('pm', {
       t: 'state', viewers: list, ctrl, locked, idleSec: config.idleSec, pass: config.pass,
@@ -269,6 +273,7 @@ function pushState() {
       blocked: helperBlocked, dry: DRY, version: app.getVersion(), fw: fwOk,
       updated: updatedTo, autostart: app.getLoginItemSettings().openAtLogin, sleepMin: config.sleepMin,
       webhook: !!config.discordWebhook, macs: wakeAddresses(),
+      games: steamGames.map((g) => ({ id: g.id, name: g.name })), gameId: config.gameId,
     });
   }
 }
@@ -332,6 +337,12 @@ function startServer() {
           case 'signal': toRenderer({ t: 'signal', id, data: m.data }); break;
           case 'take': takeControl(id); break;
           case 'release': releaseControl(id); break;
+          case 'launch': launchGame(id); break;
+          case 'quality': {
+            const q = [0, 540, 720, 1080].includes(Number(m.q)) ? Number(m.q) : 0;
+            toRenderer({ t: 'quality', id, q });
+            break;
+          }
           case 'in': handleInput(id, typeof m.d === 'string' ? m.d : ''); break; // secours si le canal direct est ferme
         }
       });
@@ -392,6 +403,72 @@ function startTunnel() {
     pushState();
     setTimeout(startTunnel, 5000);
   });
+}
+
+// ---------------------------------------------------------------- bouton « Lancer le jeu »
+// On lit la liste des jeux Steam installes ; l'hote choisit lequel le bouton lance.
+// Les joueurs ne peuvent lancer que ce jeu-la, rien d'autre.
+function run(cmd, args) {
+  return new Promise((resolve) => execFile(cmd, args, { windowsHide: true }, (err, out) => resolve(err ? '' : String(out))));
+}
+
+async function scanGames() {
+  if (SELFTEST) return;
+  const found = [];
+  try {
+    const reg = await run('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath']);
+    const m = /SteamPath\s+REG_SZ\s+(.+)/i.exec(reg);
+    if (m) {
+      const steam = m[1].trim();
+      const libs = new Set([path.normalize(steam)]);
+      try {
+        const vdf = fs.readFileSync(path.join(steam, 'steamapps', 'libraryfolders.vdf'), 'utf8');
+        for (const x of vdf.matchAll(/"path"\s+"([^"]+)"/g)) libs.add(path.normalize(x[1].replace(/\\\\/g, '\\')));
+      } catch { /* une seule bibliotheque */ }
+      for (const lib of libs) {
+        let files = [];
+        try { files = fs.readdirSync(path.join(lib, 'steamapps')); } catch { continue; }
+        for (const f of files) {
+          const id = /^appmanifest_(\d+)\.acf$/.exec(f);
+          if (!id) continue;
+          try {
+            const acf = fs.readFileSync(path.join(lib, 'steamapps', f), 'utf8');
+            const name = /"name"\s+"([^"]+)"/.exec(acf);
+            const dir = /"installdir"\s+"([^"]+)"/.exec(acf);
+            if (!name || /redistributable|proton|steam linux runtime|steamworks/i.test(name[1])) continue;
+            found.push({ id: id[1], name: name[1], dir: dir ? path.join(lib, 'steamapps', 'common', dir[1]) : '' });
+          } catch { /* fichier illisible */ }
+        }
+      }
+    }
+  } catch { /* Steam absent */ }
+  found.sort((a, b) => a.name.localeCompare(b.name));
+  steamGames = found;
+  if (!config.gameId) {
+    const rob = found.find((g) => /rob\s*run/i.test(g.name));
+    if (rob) { config.gameId = rob.id; config.gameName = rob.name; config.gameDir = rob.dir; saveConfig(); }
+  }
+  pushState();
+}
+
+async function gameRunning() {
+  if (!config.gameDir) return false;
+  const dir = config.gameDir.replace(/'/g, "''");
+  const out = await run('powershell', ['-NoProfile', '-Command',
+    `(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith('${dir}\\', [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1).Id`]);
+  return /\d/.test(out);
+}
+
+// id = joueur qui a clique, ou null si c'est l'hote (bouton « Tester »).
+async function launchGame(id) {
+  const tell = (text) => { if (id !== null) toast(id, text); };
+  if (!config.gameId) return tell("L'hôte n'a pas encore choisi le jeu à lancer.");
+  if (Date.now() - lastLaunch < 45000) return tell("Le jeu vient d'être lancé, laisse-lui le temps de démarrer.");
+  if (!DRY && await gameRunning()) return tell(`${config.gameName} tourne déjà.`);
+  lastLaunch = Date.now();
+  toastAll(`${id === null ? "L'hôte" : nameOf(id)} lance ${config.gameName}…`);
+  if (DRY) { dryLines.push('LAUNCH ' + config.gameId); return; }
+  shell.openExternal(`steam://rungameid/${config.gameId}`);
 }
 
 // ---------------------------------------------------------------- reseau local (meme box)
@@ -473,6 +550,15 @@ ipcMain.on('pm', (event, m) => {
       saveConfig(); pushState();
       break;
     case 'firewall': openFirewall(); break;
+    case 'game': {
+      const g = steamGames.find((x) => x.id === String(m.id));
+      config.gameId = g ? g.id : ''; config.gameName = g ? g.name : ''; config.gameDir = g ? g.dir : '';
+      saveConfig(); pushState();
+      break;
+    }
+    case 'game-test': launchGame(null); break;
+    case 'games-refresh': scanGames(); break;
+    case 'hoststats': { const v = viewers.get(ctrl); if (v) send(v.ws, { t: 'hs', s: m.s }); break; }
     case 'autostart':
       app.setLoginItemSettings({ openAtLogin: !!m.on, path: process.execPath });
       pushState();
@@ -528,6 +614,7 @@ if (!app.requestSingleInstanceLock()) {
     powerSaveBlocker.start('prevent-display-sleep');
     startTunnel();
     checkFirewall();
+    scanGames();
     setTimeout(boostPriority, 4000);
     setInterval(boostPriority, 30000);
 
@@ -540,7 +627,7 @@ if (!app.requestSingleInstanceLock()) {
     }, 20000);
     // Au reveil : le compteur repart de zero et le lien est reposte sur Discord.
     powerMonitor.on('resume', () => { emptySince = Date.now(); setTimeout(announceLink, 20000); pushState(); });
-    if (SELFTEST) require('./test/selftest').run({ port, pass: config.pass, dryLines, getCtrl: () => ctrl, app });
+    if (SELFTEST) require('./test/selftest').run({ port, pass: config.pass, dryLines, getCtrl: () => ctrl, app, hostJs: (code) => win.webContents.executeJavaScript(code) });
   });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => {

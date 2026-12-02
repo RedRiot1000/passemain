@@ -37,11 +37,13 @@ function applyQuality(id) {
   const srcH = track.getSettings().height || 1080;
   // Chaque spectateur coute une compression video de plus au PC : on la garde tres legere
   // pour laisser toute la puissance a l'image de celui qui pilote.
-  const targetH = isCtrl ? quality : 360;
+  // Celui qui pilote choisit lui-meme entre fluide et net ; sinon c'est le reglage de l'hote.
+  const q = p.quality || quality;
+  const targetH = isCtrl ? q : 360;
   const enc = params.encodings[0];
   enc.scaleResolutionDownBy = Math.max(1, srcH / targetH);
   enc.maxFramerate = isCtrl ? 60 : 15;
-  enc.maxBitrate = isCtrl ? (quality >= 1080 ? 10000000 : 6000000) : 600000;
+  enc.maxBitrate = isCtrl ? (q >= 1080 ? 10000000 : q >= 720 ? 6000000 : 3500000) : 600000;
   enc.priority = enc.networkPriority = isCtrl ? 'high' : 'low';
   params.degradationPreference = isCtrl ? 'maintain-framerate' : 'balanced';
   p.sender.setParameters(params).catch(() => {});
@@ -160,6 +162,24 @@ function render(s) {
   $('alertDry').classList.toggle('hidden', !s.dry);
   $('fwBox').classList.toggle('hidden', s.fw !== false);
 
+  // Liste des jeux Steam installes : on ne la reconstruit que si elle a change.
+  const sig = (s.games || []).map((g) => g.id).join(',');
+  const sel = $('game');
+  if (sel.dataset.sig !== sig) {
+    sel.dataset.sig = sig;
+    sel.textContent = '';
+    const none = document.createElement('option');
+    none.value = ''; none.textContent = (s.games || []).length ? 'Aucun (bouton masqué)' : 'Aucun jeu Steam trouvé';
+    sel.appendChild(none);
+    for (const g of s.games || []) {
+      const o = document.createElement('option');
+      o.value = g.id; o.textContent = g.name;
+      sel.appendChild(o);
+    }
+  }
+  sel.value = s.gameId || '';
+  $('gameTest').disabled = !s.gameId;
+
   $('autostart').checked = !!s.autostart;
   $('sleep').value = String(s.sleepMin || 0);
   if (document.activeElement !== $('webhook')) $('webhook').placeholder = s.webhook ? 'Webhook enregistré (colle un nouveau lien pour le changer, vide pour désactiver)' : 'https://discord.com/api/webhooks/…';
@@ -177,13 +197,23 @@ setInterval(async () => {
   if (!p) { el.textContent = ''; return; }
   try {
     const stats = await p.pc.getStats();
+    const s = {};
     stats.forEach((r) => {
+      if (r.type === 'media-source' && r.kind === 'video') { s.capFps = Math.round(r.framesPerSecond || 0); s.capW = r.width; s.capH = r.height; }
+      if (r.type === 'candidate-pair' && r.nominated && r.availableOutgoingBitrate) s.upKbps = Math.round(r.availableOutgoingBitrate / 1000);
       if (r.type !== 'outbound-rtp' || r.kind !== 'video') return;
       const why = { cpu: 'limitée par la puissance du PC', bandwidth: 'limitée par la connexion', none: 'pas de limite', other: 'limitée (autre)' }[r.qualityLimitationReason] || '';
       const enc = r.encoderImplementation || '?';
       const hw = /MediaFoundation|NVENC|QSV|AMF|D3D|External/i.test(enc) ? 'carte graphique' : 'processeur';
       el.textContent = `Image envoyée : ${r.frameWidth || '?'}x${r.frameHeight || '?'} à ${Math.round(r.framesPerSecond || 0)} images/s · compression par le ${hw} (${enc}) · ${why}`;
+      s.fps = Math.round(r.framesPerSecond || 0); s.w = r.frameWidth; s.h = r.frameHeight; s.enc = enc;
+      s.limit = r.qualityLimitationReason || '';
+      s.encMs = r.framesEncoded ? Math.round((r.totalEncodeTime / r.framesEncoded) * 1000) : 0;
+      s.targetKbps = Math.round((r.targetBitrate || 0) / 1000);
+      s.nack = r.nackCount || 0; s.pli = r.pliCount || 0;
     });
+    // Envoye a celui qui pilote, pour son panneau « Mesures ».
+    if (s.fps !== undefined) window.pm.send({ t: 'hoststats', s });
   } catch { /* liaison fermee entre-temps */ }
 }, 2000);
 
@@ -193,6 +223,7 @@ window.pm.on((m) => {
     case 'leave': removePeer(m.id); break;
     case 'signal': onSignal(m.id, m.data); break;
     case 'state': render(m); break;
+    case 'quality': { const p = peers.get(m.id); if (p) { p.quality = m.q; applyQuality(m.id); } break; }
     case 'webhook-result':
       $('webhookMsg').textContent = m.text;
       $('webhookMsg').style.color = m.ok ? 'var(--ok)' : 'var(--bad)';
@@ -201,7 +232,9 @@ window.pm.on((m) => {
   }
 });
 
-$('autostart').onchange = () => window.pm.send({ t: 'autostart', on: $('autostart').checked });
+$('game').onchange = () => window.pm.send({ t: 'game', id: $('game').value });
+$('gameTest').onclick = () => window.pm.send({ t: 'game-test' });
+$('autostart').onchange =() => window.pm.send({ t: 'autostart', on: $('autostart').checked });
 $('sleep').onchange = () => window.pm.send({ t: 'sleep', min: $('sleep').value });
 $('webhookSave').onclick = () => {
   $('webhookMsg').textContent = 'Envoi du message de test…';

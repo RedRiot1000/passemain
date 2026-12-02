@@ -3,7 +3,7 @@
 // le passage des touches (mode a blanc : rien n'est reellement envoye au PC) et le filtrage.
 const { BrowserWindow } = require('electron');
 
-exports.run = async function run({ port, pass, dryLines, getCtrl, app }) {
+exports.run = async function run({ port, pass, dryLines, getCtrl, app, hostJs }) {
   const results = [];
   const check = (name, ok, detail) => { results.push(ok); console.log(`${ok ? 'OK  ' : 'ECHEC'} ${name}${detail ? ' - ' + detail : ''}`); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,6 +60,24 @@ exports.run = async function run({ port, pass, dryLines, getCtrl, app }) {
     const qa = await info(a), qb = await info(b);
     check('image pleine qualite pour Alice, allegee pour Bob', hi && qb.h > 0 && qb.h <= 360, `Alice ${qa.w}x${qa.h} ${qa.fps}i/s, Bob ${qb.w}x${qb.h} ${qb.fps}i/s`);
 
+    // Le joueur choisit sa qualite : le PC doit regler l'envoi en consequence (debit plafond 3,5 Mb/s en 540p).
+    const cap = (id) => hostJs(`peers.get('${id}').sender.getParameters().encodings[0].maxBitrate`);
+    const capDefault = await cap(ia.id);
+    await js(a, 'PM.quality(540)');
+    const q540 = await until(async () => (await cap(ia.id)) === 3500000, 4000);
+    await js(a, 'PM.quality(1080)');
+    const q1080 = await until(async () => (await cap(ia.id)) === 10000000, 4000);
+    await js(a, 'PM.quality(0)');
+    const qBack = await until(async () => (await cap(ia.id)) === capDefault, 4000);
+    const hostQ = await hostJs('quality'); // reglage par defaut choisi dans la fenetre de l'hote sur ce PC
+    const expectedCap = hostQ >= 1080 ? 10000000 : 6000000;
+    check('choix de qualite par le joueur applique', capDefault === expectedCap && q540 && q1080 && qBack, `defaut ${capDefault} pour un reglage hote ${hostQ}p`);
+    check('le choix d\'un spectateur ne change rien pour lui', (await js(b, 'PM.quality(1080)'), await sleep(500), await cap(ib.id)) === 600000);
+
+    // Mesures du PC partage envoyees a celui qui pilote, et texte a copier sans erreur.
+    check('mesures du PC recues par Alice', await until(async () => (await js(a, 'PM.hs()')) !== null, 7000));
+    check('panneau de mesures lisible', (await js(a, 'PM.diag()')).includes('PasseMain - mesures'));
+
     // Combinaisons interdites : Alt+F4, touche Windows.
     dryLines.length = 0;
     await js(a, `PM.raw(['k','AltLeft',1]); PM.raw(['k','F4',1]); PM.raw(['k','MetaLeft',1]); PM.raw(['k','Tab',1])`);
@@ -75,6 +93,12 @@ exports.run = async function run({ port, pass, dryLines, getCtrl, app }) {
 
     await js(b, 'PM.take()');
     check('Bob peut la prendre ensuite', await until(() => getCtrl() === ib.id, 3000));
+    // Bouton « Lancer le jeu » : un seul lancement meme si deux joueurs cliquent coup sur coup.
+    dryLines.length = 0;
+    await js(a, 'PM.launch()');
+    await js(b, 'PM.launch()');
+    await sleep(600);
+    check('lancer le jeu : un seul lancement', JSON.stringify(dryLines) === JSON.stringify(['LAUNCH 1']), dryLines.join(' | '));
     b.destroy();
     check('la main se libere quand Bob part', await until(() => getCtrl() === null, 3000));
     a.destroy();

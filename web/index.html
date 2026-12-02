@@ -56,6 +56,12 @@
   #stage #toasts { position:absolute; }
   .toast { background:var(--card); border:1px solid var(--line); border-left:3px solid var(--acc); border-radius:8px; padding:9px 13px; max-width:340px; box-shadow:0 6px 18px rgba(0,0,0,.4); }
 
+  #qual { font:inherit; font-size:13px; color:var(--txt); background:#2a2f3a; border:1px solid var(--line); border-radius:8px; padding:7px 8px; }
+  #diag { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:30; }
+  #diag > div { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:24px; width:min(680px, 94vw); }
+  #diag h2 { margin:0 0 8px; }
+  #diag .note { color:var(--dim); font-size:13px; margin:0 0 12px; }
+  #diagTxt { width:100%; height:300px; resize:vertical; font:12px/1.5 Consolas, monospace; color:var(--txt); background:#0f1115; border:1px solid var(--line); border-radius:8px; padding:10px; }
   #help { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:30; }
   #help > div { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:24px; width:min(520px, 92vw); max-height:90vh; overflow:auto; }
   #help h2 { margin:0 0 12px; }
@@ -85,6 +91,14 @@
     <div id="status" class="free"><span class="dot"></span><span id="statusTxt">Connexion…</span></div>
     <div id="people"></div>
     <div id="sensWrap" title="Vitesse de la souris quand tu as la main">Souris <input id="sens" type="range" min="0.2" max="3" step="0.1"></div>
+    <select id="qual" title="Image quand tu as la main">
+      <option value="0">Image : réglage du PC</option>
+      <option value="540">Image : très fluide (540p)</option>
+      <option value="720">Image : fluide (720p)</option>
+      <option value="1080">Image : nette (1080p)</option>
+    </select>
+    <button id="launch" class="hidden">Lancer le jeu</button>
+    <button id="diagBtn">Mesures</button>
     <button id="helpBtn">Aide</button>
     <button id="take" class="primary">Prendre la main</button>
   </div>
@@ -111,6 +125,18 @@
     <p><kbd>F10</kbd> rendre la main &nbsp;·&nbsp; <kbd>F9</kbd> envoie Échap au jeu (utile si ta touche Échap fait sortir du plein écran)</p>
     <p class="note">Si tu ne touches à rien pendant un moment, la main est rendue toute seule. Si quelqu'un d'autre a déjà la main, le bouton le prévient que tu la veux.<br>Navigateurs conseillés : Chrome, Edge, Brave ou Opera. Tant que tu n'as pas la main, l'image est volontairement allégée.</p>
     <button id="helpClose" class="primary">Compris</button>
+  </div>
+</div>
+
+<div id="diag" class="hidden">
+  <div>
+    <h2>Mesures</h2>
+    <p class="note">Prends la main une trentaine de secondes dans le jeu, rends-la, puis clique sur « Copier » et colle le texte à celui qui règle PasseMain.</p>
+    <textarea id="diagTxt" readonly></textarea>
+    <div style="display:flex; gap:8px; margin-top:12px">
+      <button id="diagCopy" class="primary">Copier</button>
+      <button id="diagClose">Fermer</button>
+    </div>
   </div>
 </div>
 
@@ -155,6 +181,7 @@
       switch (m.t) {
         case 'welcome':
           myId = m.id; joined = true;
+          wsSend({ t: 'quality', q: parseInt($('qual').value, 10) || 0 });
           $('login').classList.add('hidden');
           $('app').classList.remove('hidden');
           if (!localStorage.getItem('pm_seen')) { $('help').classList.remove('hidden'); localStorage.setItem('pm_seen', '1'); }
@@ -166,6 +193,7 @@
           $('enter').disabled = false;
           break;
         case 'signal': onSignal(m.data); break;
+        case 'hs': hostStats = m.s; break;
         case 'state': onState(m); break;
         case 'toast': toast(m.text); break;
       }
@@ -228,6 +256,8 @@
     const ctrlV = s.viewers.find((v) => v.id === s.ctrl);
     const mine = s.ctrl === myId;
     $('people').textContent = 'Connectés : ' + s.viewers.map((v) => v.name).join(', ');
+    $('launch').classList.toggle('hidden', !s.game);
+    if (s.game) $('launch').textContent = 'Lancer ' + s.game;
     const st = $('status'), take = $('take');
     if (mine) { st.className = 'me'; $('statusTxt').textContent = 'Tu as la main'; take.textContent = 'Rendre la main (F10)'; take.className = 'danger'; }
     else if (ctrlV) { st.className = 'busy'; $('statusTxt').textContent = ctrlV.name + ' a la main'; take.textContent = 'Demander la main'; take.className = ''; }
@@ -241,6 +271,7 @@
     iAmCtrl = mine;
     if (mine && !was) {
       lastInput = Date.now(); accX = accY = 0;
+      samples = []; hostStats = null; // nouvelles mesures pour ce pilotage
       if (Date.now() < wantUntil) enterImmersive(); // on vient de cliquer sur le bouton : on enchaine
       wantUntil = 0;
     }
@@ -331,8 +362,17 @@
     try {
       const stats = await pc.getStats();
       let fps = 0, rtt = null, direct = '';
+      const d = {};
       stats.forEach((r) => {
-        if (r.type === 'inbound-rtp' && r.kind === 'video') fps = Math.round(r.framesPerSecond || 0);
+        if (r.type === 'inbound-rtp' && r.kind === 'video') {
+          fps = Math.round(r.framesPerSecond || 0);
+          d.w = r.frameWidth; d.h = r.frameHeight; d.dropped = r.framesDropped || 0; d.lost = r.packetsLost || 0;
+          d.freeze = r.freezeCount || 0; d.decoder = r.decoderImplementation || '?';
+          d.jitter = Math.round((r.jitter || 0) * 1000);
+          d.decMs = r.framesDecoded ? Math.round((r.totalDecodeTime / r.framesDecoded) * 1000) : 0;
+          d.bufMs = r.jitterBufferEmittedCount ? Math.round((r.jitterBufferDelay / r.jitterBufferEmittedCount) * 1000) : 0;
+          const c = stats.get(r.codecId); d.codec = c ? c.mimeType.replace('video/', '') : '?';
+        }
         if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded' && r.currentRoundTripTime != null) {
           rtt = Math.round(r.currentRoundTripTime * 1000);
           const loc = stats.get(r.localCandidateId);
@@ -340,6 +380,13 @@
         }
       });
       $('net').textContent = fps + ' images/s' + (rtt != null ? ' · ' + rtt + ' ms' : '') + direct;
+      // Pendant qu'on pilote, on garde les mesures de chaque seconde pour le panneau « Mesures ».
+      if (active()) {
+        d.fps = fps; d.rtt = rtt; d.direct = !!direct; d.host = hostStats;
+        samples.push(d);
+        if (samples.length > 600) samples.shift();
+      }
+      if (!$('diag').classList.contains('hidden')) $('diagTxt').value = diagText();
     } catch (e) {}
   }, 1000);
   const active = () => iAmCtrl && pointerLocked();
@@ -379,6 +426,55 @@
   // Bandeau discret en haut : rappel de F10 puis compte a rebours avant la main rendue toute seule.
   setInterval(renderHud, 500);
 
+  // ------------------------------------------------------------ mesures a copier
+  let samples = [], hostStats = null;
+  const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0);
+  function diagText() {
+    const L = ['PasseMain - mesures du ' + new Date().toLocaleString('fr-FR'), 'Navigateur : ' + navigator.userAgent, 'Image demandée : ' + ($('qual').value === '0' ? 'réglage du PC' : $('qual').value + 'p')];
+    if (samples.length < 5) {
+      L.push('', "Pas encore de mesures : prends la main 30 secondes dans le jeu en bougeant la caméra, rends-la, puis reviens ici.");
+      return L.join('\n');
+    }
+    const last = samples[samples.length - 1];
+    const fps = samples.map((s) => s.fps), rtt = samples.filter((s) => s.rtt != null).map((s) => s.rtt);
+    L.push('', '== Chez moi, pendant le dernier pilotage (' + samples.length + ' s) ==');
+    L.push('Images/s reçues : moyenne ' + avg(fps) + ', mini ' + Math.min.apply(null, fps) + ', maxi ' + Math.max.apply(null, fps));
+    L.push('Aller-retour réseau : moyenne ' + avg(rtt) + ' ms, maxi ' + (rtt.length ? Math.max.apply(null, rtt) : '?') + ' ms' + (last.direct ? ' (réseau local)' : ''));
+    L.push('Image reçue : ' + last.w + 'x' + last.h + ' ' + last.codec + ', décodée par ' + last.decoder);
+    L.push('Décodage ' + last.decMs + ' ms/image · tampon ' + last.bufMs + ' ms · gigue ' + last.jitter + ' ms');
+    L.push('Depuis la connexion : ' + last.freeze + ' gels, ' + last.dropped + ' images sautées, ' + last.lost + ' paquets perdus');
+    const hs = samples.map((s) => s.host).filter(Boolean);
+    if (hs.length) {
+      const h = hs[hs.length - 1];
+      const limits = {};
+      hs.forEach((x) => { limits[x.limit || 'none'] = (limits[x.limit || 'none'] || 0) + 1; });
+      L.push('', '== Sur le PC partagé ==');
+      L.push('Capture de l\'écran : moyenne ' + avg(hs.map((x) => x.capFps || 0)) + ' images/s en ' + h.capW + 'x' + h.capH);
+      L.push('Image envoyée : moyenne ' + avg(hs.map((x) => x.fps || 0)) + ' images/s en ' + h.w + 'x' + h.h);
+      L.push('Compression : ' + h.enc + ', ' + avg(hs.map((x) => x.encMs || 0)) + ' ms/image');
+      L.push('Limite signalée : ' + Object.keys(limits).map((k) => k + ' ' + Math.round(limits[k] * 100 / hs.length) + ' %').join(', '));
+      L.push('Débit visé ' + h.targetKbps + ' kb/s · débit montant disponible ' + (h.upKbps || '?') + ' kb/s · renvois demandés ' + h.nack + ' · images clés redemandées ' + h.pli);
+    } else {
+      L.push('', "(Pas de mesures du PC partagé : il n'a pas encore la dernière version de PasseMain.)");
+    }
+    return L.join('\n');
+  }
+  $('diagBtn').onclick = () => { $('diagTxt').value = diagText(); $('diag').classList.remove('hidden'); };
+  $('diagClose').onclick = () => $('diag').classList.add('hidden');
+  $('diagCopy').onclick = () => {
+    const t = $('diagTxt');
+    t.select();
+    const done = () => { $('diagCopy').textContent = 'Copié !'; setTimeout(() => { $('diagCopy').textContent = 'Copier'; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(done, () => { document.execCommand('copy'); done(); });
+    else { document.execCommand('copy'); done(); }
+  };
+
+  // ------------------------------------------------------------ qualite au choix, lancer le jeu
+  $('qual').value = localStorage.getItem('pm_qual') || '0';
+  if (!$('qual').value) $('qual').value = '0';
+  $('qual').onchange = () => { localStorage.setItem('pm_qual', $('qual').value); wsSend({ t: 'quality', q: parseInt($('qual').value, 10) }); };
+  $('launch').onclick = () => wsSend({ t: 'launch' });
+
   // ------------------------------------------------------------ interface
   $('sens').oninput = () => { sens = parseFloat($('sens').value) || 1; localStorage.setItem('pm_sens', String(sens)); };
   $('helpBtn').onclick = () => $('help').classList.remove('hidden');
@@ -403,6 +499,10 @@
     join: (n) => { $('name').value = n; join(); },
     take: () => wsSend({ t: 'take' }),
     release: () => wsSend({ t: 'release' }),
+    quality: (q) => { $('qual').value = String(q); wsSend({ t: 'quality', q }); },
+    launch: () => wsSend({ t: 'launch' }),
+    diag: () => diagText(),
+    hs: () => hostStats,
     raw: (arr) => { const s = JSON.stringify(arr); if (dc && dc.readyState === 'open') { dc.send(s); return 'dc'; } wsSend({ t: 'in', d: s }); return 'ws'; },
     info: async () => {
       const out = { id: myId, ctrl: state.ctrl, dc: dc ? dc.readyState : 'none', pc: pc ? pc.connectionState : 'none', frames: 0, w: 0, h: 0, codec: '' };
