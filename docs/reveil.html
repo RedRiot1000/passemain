@@ -10,40 +10,129 @@
   :root { --bg:#0e1014; --card:#1d2027; --line:#2c313b; --txt:#e8eaee; --dim:#9aa1ad; --acc:#4f8cff; --ok:#3ecf8e; --warn:#f5b041; --bad:#ef5b5b; }
   * { box-sizing:border-box; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); color:var(--txt); font:17px/1.5 "Segoe UI", system-ui, sans-serif; padding:16px; }
-  main { width:min(440px, 100%); background:var(--card); border:1px solid var(--line); border-radius:16px; padding:28px; text-align:center; }
-  h1 { margin:0 0 6px; font-size:26px; }
-  p { color:var(--dim); margin:0 0 20px; }
-  button { font:inherit; font-size:20px; font-weight:700; color:#fff; background:var(--acc); border:0; border-radius:12px; padding:16px 20px; width:100%; cursor:pointer; }
-  button:hover { filter:brightness(1.1); }
+  main { width:min(460px, 100%); background:var(--card); border:1px solid var(--line); border-radius:16px; padding:28px; text-align:center; }
+  h1 { margin:0 0 18px; font-size:26px; }
+  button, a.btn { display:block; font:inherit; font-size:20px; font-weight:700; color:#fff; background:var(--acc); border:0; border-radius:12px; padding:16px 20px; width:100%; cursor:pointer; text-decoration:none; }
+  button:hover, a.btn:hover { filter:brightness(1.1); }
   button:disabled { opacity:.5; cursor:default; }
-  #msg { margin-top:18px; min-height:52px; font-weight:600; }
+  button.second { background:#2a2f3a; border:1px solid var(--line); font-size:16px; font-weight:600; padding:11px; }
+  a.btn { background:var(--ok); color:#06281a; margin-bottom:10px; }
+  #state { text-align:left; background:#14161b; border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:18px; }
+  #state .big { font-size:20px; font-weight:700; display:flex; align-items:center; gap:10px; }
+  #state .dot { width:13px; height:13px; border-radius:50%; background:var(--dim); flex:none; }
+  #state.on .dot { background:var(--ok); } #state.off .dot { background:var(--warn); }
+  #state ul { list-style:none; margin:10px 0 0; padding:0; color:var(--dim); font-size:15px; }
+  #state li { padding:3px 0; }
+  #state li b { color:var(--txt); font-weight:600; }
+  #age { color:var(--dim); font-size:13px; margin-top:8px; }
+  #msg { margin-top:16px; min-height:26px; font-weight:600; }
   #msg.ok { color:var(--ok); } #msg.warn { color:var(--warn); } #msg.bad { color:var(--bad); }
-  small { display:block; color:var(--dim); margin-top:18px; font-size:13px; }
+  .hidden { display:none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Réveiller le PC</h1>
-  <p>Le PC partagé dort. Un clic et le téléphone relais le réveille.</p>
+  <h1>Le PC partagé</h1>
+  <div id="state">
+    <div class="big"><span class="dot"></span><span id="stTitle">Recherche de l'état du PC…</span></div>
+    <ul id="stList"></ul>
+    <div id="age"></div>
+  </div>
+  <a id="open" class="btn hidden" target="_blank" rel="noopener">Ouvrir PasseMain</a>
   <button id="go">Réveiller le PC</button>
   <div id="msg"></div>
-  <small>Le PC met environ 30 secondes à se réveiller. Le lien PasseMain arrive ensuite sur Discord, ou réutilise le dernier.</small>
 </main>
 <script>
 'use strict';
 (function () {
   const SERVER = 'https://ntfy.sh';
-  const btn = document.getElementById('go'), msg = document.getElementById('msg');
+  const STALE = 13 * 60; // sans nouvelle depuis 13 min, on considere que le PC dort
+  const $ = (id) => document.getElementById(id);
+  const btn = $('go'), msg = $('msg');
   const code = location.hash.slice(1);
   const say = (text, cls) => { msg.textContent = text; msg.className = cls || ''; };
 
   if (!/^[a-z0-9]{16,40}$/.test(code)) {
     btn.disabled = true;
+    $('state').classList.add('hidden');
     say("Lien incomplet : il manque le code à la fin. Recopie le lien épinglé dans Discord en entier.", 'bad');
     return;
   }
   const topic = 'pm-' + code;
 
+  // ---------------------------------------------------------------- etat du PC
+  let st = null;       // dernier etat recu de PasseMain
+  let waking = 0;      // heure du dernier ordre de reveil envoye d'ici
+
+  function ago(sec) {
+    if (sec < 90) return "à l'instant";
+    if (sec < 3600) return 'il y a ' + Math.round(sec / 60) + ' min';
+    if (sec < 86400) return 'il y a ' + Math.round(sec / 3600) + ' h';
+    return 'il y a ' + Math.round(sec / 86400) + ' j';
+  }
+  function line(label, value) {
+    const li = document.createElement('li');
+    li.append(label + ' : ');
+    const b = document.createElement('b');
+    b.textContent = value;
+    li.appendChild(b);
+    $('stList').appendChild(li);
+  }
+
+  function render() {
+    const box = $('state'), list = $('stList');
+    list.textContent = '';
+    $('open').classList.add('hidden');
+    if (!st) {
+      box.className = '';
+      $('stTitle').textContent = 'État inconnu';
+      $('age').textContent = "PasseMain n'a encore rien indiqué. Pour l'activer : dans PasseMain, cadre « PC sans personne devant », colle le lien de cette page.";
+      btn.className = ''; btn.textContent = 'Réveiller le PC';
+      return;
+    }
+    const age = Math.max(0, Math.floor(Date.now() / 1000) - st.t);
+    const on = st.on && age < STALE;
+    box.className = on ? 'on' : 'off';
+    if (on) {
+      $('stTitle').textContent = 'Allumé';
+      if (st.game !== null && st.game !== undefined) line(st.gameName || 'Jeu', st.game ? 'lancé' : 'pas lancé');
+      line('Connectés', String(st.n || 0));
+      line('La main', st.ctrl ? st.ctrl : 'libre');
+      $('age').textContent = 'Dernière nouvelle ' + ago(age) + '.';
+      if (st.link && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/#[a-z0-9]+$/.test(st.link)) {
+        $('open').href = st.link;
+        $('open').classList.remove('hidden');
+      }
+      btn.className = 'second'; btn.textContent = 'Envoyer quand même le signal de réveil';
+      if (waking && st.t * 1000 > waking) { say('Le PC est réveillé.', 'ok'); waking = 0; }
+    } else {
+      $('stTitle').textContent = st.on ? 'Endormi ou éteint' : 'Endormi';
+      $('age').textContent = st.on
+        ? 'Plus de nouvelles depuis ' + ago(age).replace('il y a ', '') + '.'
+        : 'PasseMain s\'est arrêté ' + ago(age) + '.';
+      btn.className = ''; btn.textContent = 'Réveiller le PC';
+    }
+  }
+
+  function take(text) {
+    try {
+      const s = JSON.parse(text);
+      if (s && s.v === 1 && typeof s.t === 'number' && (!st || s.t >= st.t)) { st = s; render(); }
+    } catch (e) { /* message illisible : ignore */ }
+  }
+
+  // Dernier etat connu (le service garde les messages une douzaine d'heures), puis suivi en direct.
+  fetch(SERVER + '/' + topic + '-pc/json?poll=1&since=12h')
+    .then((r) => r.text())
+    .then((t) => { t.split('\n').forEach((l) => { if (l.trim()) { try { const m = JSON.parse(l); if (m.event === 'message') take(m.message); } catch (e) {} } }); if (!st) render(); })
+    .catch(() => { if (!st) render(); });
+  try {
+    const live = new EventSource(SERVER + '/' + topic + '-pc/sse');
+    live.onmessage = (e) => { try { take(JSON.parse(e.data).message); } catch (err) {} };
+  } catch (e) {}
+  setInterval(render, 30000);
+
+  // ---------------------------------------------------------------- ordre de reveil
   btn.onclick = async () => {
     btn.disabled = true;
     say('Envoi de l\'ordre au téléphone relais…');
@@ -55,7 +144,7 @@
       es.onmessage = (e) => {
         let m = '';
         try { m = JSON.parse(e.data).message; } catch (err) {}
-        if (m === 'ok') finish('Signal envoyé au PC. Il se réveille, compte 30 secondes.', 'ok');
+        if (m === 'ok') { waking = Date.now(); finish('Signal envoyé au PC. Il se réveille, compte 30 secondes : l\'état ci-dessus passera sur « Allumé ».', 'ok'); }
         else if (m === 'echec') finish("Le téléphone relais n'a pas pu envoyer le signal (plus de Wi-Fi ?).", 'bad');
       };
       await new Promise((r) => setTimeout(r, 700));

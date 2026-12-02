@@ -118,6 +118,15 @@
       <button id="webhookSave">Enregistrer et tester</button>
     </div>
     <div id="webhookMsg" style="color:var(--dim); font-size:12px; margin-top:6px"></div>
+    <div style="margin-top:14px"><label for="wakeLink">Afficher l'état de ce PC sur la page « Réveiller le PC » (colle ici le lien de cette page)</label></div>
+    <div class="row" style="margin-top:6px">
+      <input id="wakeLink" type="password" placeholder="https://redriot1000.github.io/passemain/reveil.html#…" style="flex:1; min-width:200px; font:inherit; color:var(--txt); background:#0f1115; border:1px solid var(--line); border-radius:7px; padding:7px 9px;">
+      <button id="wakeSave">Enregistrer</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <input id="wakeShowLink" type="checkbox"><label for="wakeShowLink">Y mettre aussi un bouton « Ouvrir PasseMain » (le lien avec son mot de passe passe alors par le service du réveil)</label>
+    </div>
+    <div id="wakeMsg" style="color:var(--dim); font-size:12px; margin-top:6px"></div>
     <div style="margin-top:14px; color:var(--dim)">Adresse à donner au téléphone relais pour le réveil à distance :</div>
     <div id="macs" class="link" style="margin-top:6px"></div>
   </div>

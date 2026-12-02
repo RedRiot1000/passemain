@@ -56,6 +56,12 @@
   #stage #toasts { position:absolute; }
   .toast { background:var(--card); border:1px solid var(--line); border-left:3px solid var(--acc); border-radius:8px; padding:9px 13px; max-width:340px; box-shadow:0 6px 18px rgba(0,0,0,.4); }
 
+  .ping { position:absolute; width:0; height:0; pointer-events:none; z-index:6; }
+  .ping::before { content:""; position:absolute; left:-9px; top:-9px; width:18px; height:18px; border-radius:50%; background:var(--c); box-shadow:0 0 0 3px rgba(0,0,0,.6); }
+  .ping::after { content:""; position:absolute; left:-9px; top:-9px; width:18px; height:18px; border-radius:50%; border:3px solid var(--c); animation:pingRing 1.1s ease-out 3; }
+  .ping span { position:absolute; left:16px; top:-13px; background:rgba(14,16,20,.9); color:#fff; border:1px solid var(--c); border-radius:6px; padding:2px 8px; font-size:14px; font-weight:700; white-space:nowrap; }
+  @keyframes pingRing { from { transform:scale(1); opacity:1; } to { transform:scale(4.5); opacity:0; } }
+  #stage.spect { cursor:crosshair; }
   #qual { font:inherit; font-size:13px; color:var(--txt); background:#2a2f3a; border:1px solid var(--line); border-radius:8px; padding:7px 8px; }
   #diag { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:30; }
   #diag > div { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:24px; width:min(680px, 94vw); }
@@ -123,6 +129,7 @@
       <li>Appuie sur <kbd>F10</kbd> pour <b>rendre la main</b>.</li>
     </ol>
     <p><kbd>F10</kbd> rendre la main &nbsp;·&nbsp; <kbd>F9</kbd> envoie Échap au jeu (utile si ta touche Échap fait sortir du plein écran)</p>
+    <p><b>Quand tu regardes</b> : clique sur l'image pour montrer un endroit à celui qui pilote. Un repère à ton nom apparaît chez tout le monde pendant quelques secondes.</p>
     <p class="note">Si tu ne touches à rien pendant un moment, la main est rendue toute seule. Si quelqu'un d'autre a déjà la main, le bouton le prévient que tu la veux.<br>Navigateurs conseillés : Chrome, Edge, Brave ou Opera. Tant que tu n'as pas la main, l'image est volontairement allégée.</p>
     <button id="helpClose" class="primary">Compris</button>
   </div>
@@ -194,6 +201,7 @@
           break;
         case 'signal': onSignal(m.data); break;
         case 'hs': hostStats = m.s; break;
+        case 'ping': showPing(m); break;
         case 'state': onState(m); break;
         case 'toast': toast(m.text); break;
       }
@@ -276,6 +284,7 @@
       wantUntil = 0;
     }
     if (!mine) leaveImmersive();
+    stage.classList.toggle('spect', !mine);
     refreshOverlay();
     renderHud();
   }
@@ -426,6 +435,39 @@
   // Bandeau discret en haut : rappel de F10 puis compte a rebours avant la main rendue toute seule.
   setInterval(renderHud, 500);
 
+  // ------------------------------------------------------------ pointeur des spectateurs
+  // Celui qui regarde clique sur l'image : un repere a son nom apparait chez tout le monde,
+  // y compris chez celui qui pilote en plein ecran.
+  let pingCount = 0;
+  function videoRect() { // zone reellement occupee par l'image dans le cadre (bandes noires exclues)
+    const r = stage.getBoundingClientRect();
+    const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+    const scale = Math.min(r.width / vw, r.height / vh);
+    const w = vw * scale, h = vh * scale;
+    return { left: (r.width - w) / 2, top: (r.height - h) / 2, w, h, pageLeft: r.left, pageTop: r.top };
+  }
+  function showPing(m) {
+    pingCount++;
+    const b = videoRect();
+    const el = document.createElement('div');
+    el.className = 'ping';
+    el.style.left = (b.left + m.x * b.w) + 'px';
+    el.style.top = (b.top + m.y * b.h) + 'px';
+    el.style.setProperty('--c', 'hsl(' + ((parseInt(m.id, 10) || 0) * 67 % 360) + ' 90% 60%)');
+    const label = document.createElement('span');
+    label.textContent = m.name;
+    el.appendChild(label);
+    stage.appendChild(el);
+    setTimeout(() => el.remove(), 3500);
+  }
+  stage.addEventListener('click', (e) => {
+    if (!joined || iAmCtrl || e.target.closest('#clickme')) return;
+    const b = videoRect();
+    const x = (e.clientX - b.pageLeft - b.left) / b.w, y = (e.clientY - b.pageTop - b.top) / b.h;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    wsSend({ t: 'ping', x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 });
+  });
+
   // ------------------------------------------------------------ mesures a copier
   let samples = [], hostStats = null;
   const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0);
@@ -501,6 +543,8 @@
     release: () => wsSend({ t: 'release' }),
     quality: (q) => { $('qual').value = String(q); wsSend({ t: 'quality', q }); },
     launch: () => wsSend({ t: 'launch' }),
+    ping: (x, y) => wsSend({ t: 'ping', x, y }),
+    pings: () => pingCount,
     diag: () => diagText(),
     hs: () => hostStats,
     raw: (arr) => { const s = JSON.stringify(arr); if (dc && dc.readyState === 'open') { dc.send(s); return 'dc'; } wsSend({ t: 'in', d: s }); return 'ws'; },

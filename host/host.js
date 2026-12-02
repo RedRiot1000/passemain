@@ -180,6 +180,8 @@ function render(s) {
   sel.value = s.gameId || '';
   $('gameTest').disabled = !s.gameId;
 
+  if (document.activeElement !== $('wakeLink')) $('wakeLink').placeholder = s.wake ? 'Page reliée (colle un autre lien pour changer)' : 'https://redriot1000.github.io/passemain/reveil.html#…';
+  $('wakeShowLink').checked = !!s.wakeShowLink;
   $('autostart').checked = !!s.autostart;
   $('sleep').value = String(s.sleepMin || 0);
   if (document.activeElement !== $('webhook')) $('webhook').placeholder = s.webhook ? 'Webhook enregistré (colle un nouveau lien pour le changer, vide pour désactiver)' : 'https://discord.com/api/webhooks/…';
@@ -224,6 +226,11 @@ window.pm.on((m) => {
     case 'signal': onSignal(m.id, m.data); break;
     case 'state': render(m); break;
     case 'quality': { const p = peers.get(m.id); if (p) { p.quality = m.q; applyQuality(m.id); } break; }
+    case 'wake-result':
+      $('wakeMsg').textContent = m.text;
+      $('wakeMsg').style.color = m.ok ? 'var(--ok)' : 'var(--bad)';
+      if (m.ok) $('wakeLink').value = '';
+      break;
     case 'webhook-result':
       $('webhookMsg').textContent = m.text;
       $('webhookMsg').style.color = m.ok ? 'var(--ok)' : 'var(--bad)';
@@ -232,7 +239,10 @@ window.pm.on((m) => {
   }
 });
 
-$('game').onchange = () => window.pm.send({ t: 'game', id: $('game').value });
+const saveWake = () => window.pm.send({ t: 'wake-link', url: $('wakeLink').value, showLink: $('wakeShowLink').checked });
+$('wakeSave').onclick = saveWake;
+$('wakeShowLink').onchange = saveWake;
+$('game').onchange =() => window.pm.send({ t: 'game', id: $('game').value });
 $('gameTest').onclick = () => window.pm.send({ t: 'game-test' });
 $('autostart').onchange =() => window.pm.send({ t: 'autostart', on: $('autostart').checked });
 $('sleep').onchange = () => window.pm.send({ t: 'sleep', min: $('sleep').value });

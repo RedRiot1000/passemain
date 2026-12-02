@@ -3,7 +3,7 @@
 // le passage des touches (mode a blanc : rien n'est reellement envoye au PC) et le filtrage.
 const { BrowserWindow } = require('electron');
 
-exports.run = async function run({ port, pass, dryLines, getCtrl, app, hostJs }) {
+exports.run = async function run({ port, pass, dryLines, getCtrl, app, hostJs, getStatus }) {
   const results = [];
   const check = (name, ok, detail) => { results.push(ok); console.log(`${ok ? 'OK  ' : 'ECHEC'} ${name}${detail ? ' - ' + detail : ''}`); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -77,6 +77,18 @@ exports.run = async function run({ port, pass, dryLines, getCtrl, app, hostJs })
     // Mesures du PC partage envoyees a celui qui pilote, et texte a copier sans erreur.
     check('mesures du PC recues par Alice', await until(async () => (await js(a, 'PM.hs()')) !== null, 7000));
     check('panneau de mesures lisible', (await js(a, 'PM.diag()')).includes('PasseMain - mesures'));
+
+    // Pointeur : le spectateur montre un endroit, tout le monde le voit ; celui qui pilote ne peut pas en envoyer.
+    await js(b, 'PM.ping(0.25, 0.75)');
+    await js(a, 'PM.ping(0.5, 0.5)');
+    await js(b, 'PM.ping(2, 0.5)');
+    await sleep(600);
+    check('pointeur du spectateur vu par les deux', (await js(a, 'PM.pings()')) === 1 && (await js(b, 'PM.pings()')) === 1);
+    check('repere place au bon endroit', await js(a, `(() => { const p = document.querySelector('.ping'); const s = document.getElementById('stage').getBoundingClientRect(); return !!p && Math.abs(parseFloat(p.style.left) / s.width - 0.25) < 0.26 && p.textContent === 'Bob'; })()`));
+
+    // Etat publie pour la page « Reveiller ».
+    const st = getStatus();
+    check('etat du PC : allume, 2 connectes, Alice a la main', st.on === true && st.n === 2 && st.ctrl === 'Alice' && st.gameName === 'Jeu de test' && st.link === undefined, JSON.stringify(st));
 
     // Combinaisons interdites : Alt+F4, touche Windows.
     dryLines.length = 0;

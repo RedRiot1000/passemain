@@ -73,6 +73,7 @@
     <tr><td>Curseur « Souris » en haut</td><td>Règle la vitesse de la souris quand tu pilotes.</td></tr>
     <tr><td>Liste « Image » en haut</td><td>Choisis ton image quand tu pilotes : <b>très fluide</b> (540p) si ça saccade ou si ta connexion est faible, <b>fluide</b> (720p), ou <b>nette</b> (1080p) pour bien lire les menus. Ton choix ne change rien pour les autres.</td></tr>
     <tr><td>Bouton « Lancer ROB RUN »</td><td>Démarre le jeu sur le PC partagé s'il n'est pas déjà ouvert (après un réveil ou un redémarrage, par exemple). Tout le monde peut cliquer, pas besoin d'avoir la main.</td></tr>
+    <tr><td>Clic sur l'image quand tu regardes</td><td>Montre un endroit à celui qui pilote (« achète ça, là ») : un repère à ton nom apparaît chez tout le monde pendant quelques secondes.</td></tr>
     <tr><td>Bouton « Mesures »</td><td>Affiche les chiffres de ton dernier pilotage (images par seconde, retard…). Clique sur « Copier » et envoie le texte si on te le demande pour améliorer les réglages.</td></tr>
   </table>
   <div class="tip">
@@ -104,8 +105,9 @@
     <tr><td>Lancer PasseMain au démarrage de Windows</td><td>Si le PC redémarre, PasseMain revient tout seul.</td></tr>
     <tr><td>Mettre le PC en veille quand plus personne n'est connecté</td><td>Le PC se rendort tout seul après le délai choisi, s'il n'y a plus aucun ami connecté et que personne ne touche au PC.</td></tr>
     <tr><td>Poster le lien tout seul sur Discord</td><td>Dès que le lien est prêt (au lancement et à chaque réveil), PasseMain l'écrit dans un salon Discord. Pour obtenir le lien de webhook : dans Discord, <b>Modifier le salon → Intégrations → Webhooks → Nouveau webhook → Copier l'URL du webhook</b>, puis colle-le dans PasseMain et clique sur « Enregistrer et tester ».</td></tr>
+    <tr><td>Afficher l'état de ce PC sur la page « Réveiller le PC »</td><td>Colle ici le lien « Réveiller le PC » (celui épinglé dans Discord, voir section F). La page indique alors si le PC est allumé ou endormi, si le jeu est lancé, combien d'amis sont connectés et qui a la main. En cochant la case en dessous, elle propose aussi un bouton « Ouvrir PasseMain » : plus besoin de chercher le lien du jour.</td></tr>
   </table>
-  <div class="warn">Choisis un salon que seul votre groupe peut lire : le lien posté contient le mot de passe.</div>
+  <div class="warn">Choisis un salon que seul votre groupe peut lire : le lien posté contient le mot de passe. Même chose pour le bouton « Ouvrir PasseMain » de la page « Réveiller » : quiconque a le lien de cette page peut alors entrer dans PasseMain.</div>
 
   <h2>F. Réveiller le PC à distance</h2>
   <p>Le PC reste en veille. Un vieux téléphone Android, laissé branché sur le Wi-Fi de la maison, le réveille quand l'un de vous clique sur un lien.</p>
@@ -136,7 +138,7 @@
 
   <h3>3. Au quotidien</h3>
   <div class="card"><ol>
-    <li>Clique sur le lien épinglé, puis sur <b>Réveiller le PC</b>.</li>
+    <li>Clique sur le lien épinglé. La page indique si le PC est déjà <b>allumé</b> ou <b>endormi</b> (si le réglage de la section E est fait). S'il dort, clique sur <b>Réveiller le PC</b>.</li>
     <li>Attends environ 30 secondes. Le lien PasseMain arrive sur Discord (si le réglage est fait) ; sinon le dernier lien marche encore tant que PasseMain n'a pas été relancé.</li>
     <li>Quand tout le monde est parti, le PC se rendort tout seul (si le réglage est fait).</li>
   </ol></div>

@@ -51,7 +51,7 @@ const KEYS = {
 // Les touches Windows ne sont volontairement pas dans la table : elles feraient sortir du jeu.
 
 // ---------------------------------------------------------------- etat
-let config = { pass: '', idleSec: 30, discordWebhook: '', sleepMin: 0, gameId: '', gameName: '', gameDir: '' };
+let config = { pass: '', idleSec: 30, discordWebhook: '', sleepMin: 0, gameId: '', gameName: '', gameDir: '', wakeCode: '', wakeShowLink: false };
 let steamGames = [];      // jeux Steam installes sur ce PC : [{ id, name, dir }]
 let lastLaunch = 0;
 let emptySince = Date.now(); // depuis quand plus personne n'est connecte
@@ -93,6 +93,8 @@ function loadConfig() {
   if (!webhookOk(config.discordWebhook)) config.discordWebhook = '';
   if (!/^\d{1,10}$/.test(String(config.gameId))) { config.gameId = ''; config.gameName = ''; config.gameDir = ''; }
   if (SELFTEST) { config.gameId = '1'; config.gameName = 'Jeu de test'; }
+  if (!/^[a-z0-9]{16,40}$/.test(String(config.wakeCode))) config.wakeCode = '';
+  config.wakeShowLink = config.wakeShowLink === true;
   saveConfig();
 }
 
@@ -115,11 +117,57 @@ function announceLink() {
 function sleepNow() {
   emptySince = Date.now();
   if (DRY) return;
-  discord('Plus personne de connecté : le PC se met en veille.').finally(() => {
+  Promise.all([discord('Plus personne de connecté : le PC se met en veille.'), sendStatus(false)]).finally(() => {
     execFile('powershell', ['-NoProfile', '-Command',
       "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)"],
     { windowsHide: true }, () => {});
   });
+}
+
+// ---------------------------------------------------------------- etat affiche sur la page « Reveiller »
+// PasseMain depose son etat (allume, jeu lance, qui a la main) sur le meme service que l'ordre
+// de reveil, dans un sujet derive du code de la page. Le service limite le nombre de messages
+// par jour : on n'envoie qu'aux changements, espaces d'au moins 90 s, plus un rappel toutes les 10 min.
+const STATUS_SERVER = 'https://ntfy.sh';
+let gameOn = false;
+let statusKey = '';
+let statusAt = 0;
+let statusTimer = null;
+
+function buildStatus(on) {
+  const s = { v: 1, on: !!on, t: Math.floor(Date.now() / 1000) };
+  if (!on) return s;
+  const c = viewers.get(ctrl);
+  s.game = config.gameId ? gameOn : null;
+  s.gameName = config.gameName || '';
+  s.n = viewers.size;
+  s.ctrl = c ? c.name : '';
+  if (config.wakeShowLink && tunnel.url) s.link = `${tunnel.url}/#${config.pass}`;
+  return s;
+}
+
+function sendStatus(on) {
+  clearTimeout(statusTimer);
+  statusTimer = null;
+  if (!config.wakeCode) return Promise.resolve();
+  const s = buildStatus(on);
+  statusKey = JSON.stringify(Object.assign({}, s, { t: 0 }));
+  statusAt = Date.now();
+  if (DRY) return Promise.resolve();
+  return fetch(`${STATUS_SERVER}/pm-${config.wakeCode}-pc`, {
+    method: 'POST', body: JSON.stringify(s), headers: { 'User-Agent': 'PasseMain' }, signal: AbortSignal.timeout(6000),
+  }).catch(() => {});
+}
+
+// urgent = tout de suite (allumage, extinction, jeu lance) ; sinon regroupe les changements.
+function publishStatus(urgent) {
+  if (!config.wakeCode) return;
+  if (urgent) return void sendStatus(true);
+  if (statusTimer) return;
+  statusTimer = setTimeout(() => {
+    statusTimer = null;
+    if (JSON.stringify(Object.assign({}, buildStatus(true), { t: 0 })) !== statusKey) sendStatus(true);
+  }, Math.max(1500, 90000 - (Date.now() - statusAt)));
 }
 
 // Adresses des cartes reseau par cable : c'est ce que le telephone relais doit connaitre pour reveiller le PC.
@@ -274,8 +322,10 @@ function pushState() {
       updated: updatedTo, autostart: app.getLoginItemSettings().openAtLogin, sleepMin: config.sleepMin,
       webhook: !!config.discordWebhook, macs: wakeAddresses(),
       games: steamGames.map((g) => ({ id: g.id, name: g.name })), gameId: config.gameId,
+      wake: !!config.wakeCode, wakeShowLink: config.wakeShowLink,
     });
   }
+  publishStatus(false);
 }
 
 function toRenderer(msg) { if (rendererReady && win && !win.isDestroyed()) win.webContents.send('pm', msg); }
@@ -338,6 +388,15 @@ function startServer() {
           case 'take': takeControl(id); break;
           case 'release': releaseControl(id); break;
           case 'launch': launchGame(id); break;
+          case 'ping': { // un spectateur montre un endroit de l'image a tout le monde
+            const v = viewers.get(id);
+            const x = Number(m.x), y = Number(m.y);
+            if (!v || id === ctrl || Date.now() - (v.lastPing || 0) < 400) break;
+            if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) break;
+            v.lastPing = Date.now();
+            for (const [, o] of viewers) send(o.ws, { t: 'ping', id, name: v.name, x, y });
+            break;
+          }
           case 'quality': {
             const q = [0, 540, 720, 1080].includes(Number(m.q)) ? Number(m.q) : 0;
             toRenderer({ t: 'quality', id, q });
@@ -556,6 +615,18 @@ ipcMain.on('pm', (event, m) => {
       saveConfig(); pushState();
       break;
     }
+    case 'wake-link': { // lien de la page « Reveiller » colle par l'hote : on n'en garde que le code
+      const raw = String(m.url || '').trim();
+      const code = /#([a-z0-9]{16,40})$/.exec(raw) || /^([a-z0-9]{16,40})$/.exec(raw);
+      if (raw && !code) { win.webContents.send('pm', { t: 'wake-result', ok: false, text: "Lien non reconnu : colle le lien « Réveiller le PC » en entier, avec le code après le #." }); break; }
+      if (raw) config.wakeCode = code[1];
+      else if (m.clear) config.wakeCode = '';
+      config.wakeShowLink = !!m.showLink;
+      saveConfig(); pushState();
+      if (config.wakeCode) sendStatus(true);
+      win.webContents.send('pm', { t: 'wake-result', ok: true, text: config.wakeCode ? "Enregistré : la page « Réveiller » affiche maintenant l'état de ce PC." : 'Page « Réveiller » non reliée.' });
+      break;
+    }
     case 'game-test': launchGame(null); break;
     case 'games-refresh': scanGames(); break;
     case 'hoststats': { const v = viewers.get(ctrl); if (v) send(v.ws, { t: 'hs', s: m.s }); break; }
@@ -626,12 +697,24 @@ if (!app.requestSingleInstanceLock()) {
       if (Date.now() - emptySince > limit && powerMonitor.getSystemIdleTime() * 1000 > limit) sleepNow();
     }, 20000);
     // Au reveil : le compteur repart de zero et le lien est reposte sur Discord.
-    powerMonitor.on('resume', () => { emptySince = Date.now(); setTimeout(announceLink, 20000); pushState(); });
-    if (SELFTEST) require('./test/selftest').run({ port, pass: config.pass, dryLines, getCtrl: () => ctrl, app, hostJs: (code) => win.webContents.executeJavaScript(code) });
+    powerMonitor.on('resume', () => { emptySince = Date.now(); setTimeout(announceLink, 20000); setTimeout(() => publishStatus(true), 12000); pushState(); });
+    powerMonitor.on('suspend', () => { sendStatus(false); });
+    powerMonitor.on('shutdown', () => { sendStatus(false); });
+
+    // Etat pour la page « Reveiller » : le jeu tourne-t-il ? + rappel regulier pour montrer que le PC est toujours la.
+    setInterval(async () => {
+      if (!config.wakeCode) return;
+      const now = config.gameDir && !DRY ? await gameRunning() : false;
+      const changed = now !== gameOn;
+      gameOn = now;
+      if (changed || Date.now() - statusAt > 600000) publishStatus(true);
+    }, 60000);
+    if (SELFTEST) require('./test/selftest').run({ port, pass: config.pass, dryLines, getCtrl: () => ctrl, app, getStatus: () => buildStatus(true), hostJs: (code) => win.webContents.executeJavaScript(code) });
   });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => {
     quitting = true;
+    sendStatus(false); // la page « Reveiller » n'affiche plus le PC comme disponible
     releaseAll();
     if (tunnelProc) tunnelProc.kill();
     if (helper) { try { helper.stdin.end('q\n'); } catch { /* deja ferme */ } }
