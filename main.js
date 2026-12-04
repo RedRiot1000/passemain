@@ -20,6 +20,15 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 // WebRtcHideLocalIpsWithMdns coupe : le PC annonce sa vraie adresse locale, sinon un joueur
 // branche sur la meme box ne le trouve pas.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns');
+// Methode de capture de l'ecran : a choisir avant le demarrage, donc lue ici directement dans le fichier.
+// « modern » = capture graphique de Windows, a essayer quand la methode habituelle plafonne a 30 images/s
+// (cas courant des portables a deux cartes graphiques).
+let captureMode = 'classic';
+try {
+  if (SELFTEST) captureMode = process.env.PM_CAPTURE === 'modern' ? 'modern' : 'classic';
+  else if (JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'config.json'), 'utf8')).capture === 'modern') captureMode = 'modern';
+} catch { /* premier lancement */ }
+if (captureMode === 'modern') app.commandLine.appendSwitch('enable-features', 'AllowWgcScreenCapturer');
 
 // ---------------------------------------------------------------- touches
 // KeyboardEvent.code (position physique de la touche) -> [scancode, etendue].
@@ -96,6 +105,7 @@ function loadConfig() {
   if (SELFTEST) { config.gameId = '1'; config.gameName = 'Jeu de test'; }
   if (!/^[a-z0-9]{16,40}$/.test(String(config.wakeCode))) config.wakeCode = '';
   config.wakeShowLink = config.wakeShowLink === true;
+  config.capture = captureMode;
   saveConfig();
 }
 
@@ -323,7 +333,7 @@ function pushState() {
       updated: updatedTo, autostart: app.getLoginItemSettings().openAtLogin, sleepMin: config.sleepMin,
       webhook: !!config.discordWebhook, macs: wakeAddresses(),
       games: steamGames.map((g) => ({ id: g.id, name: g.name })), gameId: config.gameId,
-      wake: !!config.wakeCode, wakeShowLink: config.wakeShowLink,
+      wake: !!config.wakeCode, wakeShowLink: config.wakeShowLink, capture: captureMode,
     });
   }
   publishStatus(false);
@@ -622,6 +632,13 @@ ipcMain.on('pm', (event, m) => {
       saveConfig(); pushState();
       break;
     case 'firewall': openFirewall(); break;
+    case 'capture': { // ne prend effet qu'au demarrage : on enregistre et on relance
+      const mode = m.mode === 'modern' ? 'modern' : 'classic';
+      if (mode === captureMode || SELFTEST) break;
+      config.capture = mode; saveConfig();
+      app.relaunch(); app.exit(0);
+      break;
+    }
     case 'game': {
       const g = steamGames.find((x) => x.id === String(m.id));
       config.gameId = g ? g.id : ''; config.gameName = g ? g.name : ''; config.gameDir = g ? g.dir : '';

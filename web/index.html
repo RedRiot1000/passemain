@@ -579,7 +579,7 @@
       const limits = {};
       hs.forEach((x) => { limits[x.limit || 'none'] = (limits[x.limit || 'none'] || 0) + 1; });
       L.push('', '== Sur le PC partagé ==');
-      L.push('Capture de l\'écran : moyenne ' + avg(hs.map((x) => x.capFps || 0)) + ' images/s en ' + h.capW + 'x' + h.capH);
+      L.push('Capture de l\'écran : moyenne ' + avg(hs.map((x) => x.capFps || 0)) + ' images/s en ' + h.capW + 'x' + h.capH + (h.cap ? ' (' + h.cap + ')' : ''));
       L.push('Image envoyée : moyenne ' + avg(hs.map((x) => x.fps || 0)) + ' images/s en ' + h.w + 'x' + h.h);
       L.push('Compression : ' + h.enc + ', ' + avg(hs.map((x) => x.encMs || 0)) + ' ms/image');
       L.push('Limite signalée : ' + Object.keys(limits).map((k) => k + ' ' + Math.round(limits[k] * 100 / hs.length) + ' %').join(', '));

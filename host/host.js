@@ -158,6 +158,7 @@ function render(s) {
   }
 
   $('idle').value = String(s.idleSec);
+  if (document.activeElement !== $('capture')) $('capture').value = s.capture || 'classic';
   $('alertBlocked').classList.toggle('hidden', !s.blocked);
   $('alertDry').classList.toggle('hidden', !s.dry);
   $('fwBox').classList.toggle('hidden', s.fw !== false);
@@ -215,6 +216,8 @@ setInterval(async () => {
       s.nack = r.nackCount || 0; s.pli = r.pliCount || 0;
     });
     // Envoye a celui qui pilote, pour son panneau « Mesures ».
+    s.cap = state.capture === 'modern' ? 'autre méthode' : 'méthode habituelle';
+    if (s.fps !== undefined) el.textContent = `Écran capturé à ${s.capFps || 0} images/s · ` + el.textContent;
     if (s.fps !== undefined) window.pm.send({ t: 'hoststats', s });
   } catch { /* liaison fermee entre-temps */ }
 }, 2000);
@@ -262,6 +265,7 @@ $('newpass').onclick =() => window.pm.send({ t: 'newpass' });
 $('revoke').onclick = () => window.pm.send({ t: 'revoke' });
 $('lock').onclick = () => window.pm.send({ t: 'lock', on: !state.locked });
 $('idle').onchange = () => window.pm.send({ t: 'idle', sec: $('idle').value });
+$('capture').onchange = () => window.pm.send({ t: 'capture', mode: $('capture').value });
 $('quality').onchange = () => {
   quality = parseInt($('quality').value, 10);
   localStorage.setItem('quality', String(quality));
