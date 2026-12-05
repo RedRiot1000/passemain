@@ -131,7 +131,7 @@
   <div id="stage">
     <video id="video" autoplay muted playsinline></video>
     <div id="wait">Connexion à l'écran du PC…</div>
-    <div id="clickme" class="hidden"><div><b>Clique ici pour piloter</b><span>Tu as la main. <kbd>F10</kbd> pour la rendre.</span></div></div>
+    <div id="clickme" class="hidden"><div><b id="clickTitle">Clique ici pour piloter</b><span><span id="clickSub">Tu as la main.</span> <kbd>F10</kbd> pour la rendre.</span></div></div>
     <div id="frame"></div>
     <div id="net"></div>
     <div id="hud"></div>
@@ -158,7 +158,7 @@
       <li>Fais ce que tu as à faire (ouvrir la porte, acheter…).</li>
       <li>Appuie sur <kbd>F10</kbd> pour <b>rendre la main</b>.</li>
     </ol>
-    <p><kbd>F10</kbd> rendre la main &nbsp;·&nbsp; <kbd>F9</kbd> envoie Échap au jeu (utile si ta touche Échap fait sortir du plein écran)</p>
+    <p><kbd>F10</kbd> rendre la main &nbsp;·&nbsp; <kbd>Échap</kbd> ouvre le menu du jeu sans te retirer la main (si elle te sort du plein écran, clique sur l'image pour reprendre la souris) &nbsp;·&nbsp; <kbd>F9</kbd> envoie aussi Échap</p>
     <p><b>Chat</b> : écris à droite, tout le monde le lit. Celui qui pilote ne peut pas répondre (son clavier va au jeu), mais il voit chaque message s'afficher sur son image.</p>
     <p><b>Quand tu regardes</b> : clique sur l'image pour montrer un endroit à celui qui pilote. Un repère à ton nom apparaît chez tout le monde pendant quelques secondes.</p>
     <p class="note">Si tu ne touches à rien pendant un moment, la main est rendue toute seule. Si quelqu'un d'autre a déjà la main, le bouton le prévient que tu la veux.<br>Navigateurs conseillés : Chrome, Edge, Brave ou Opera. Tant que tu n'as pas la main, l'image est volontairement allégée.</p>
@@ -194,6 +194,7 @@
   let iAmCtrl = false;
   let pendingIce = [], hasRemote = false;
   let accX = 0, accY = 0, lastInput = 0;
+  let escSent = false; // Echap vient d'etre envoye au jeu a la place du navigateur
   let sens = parseFloat(localStorage.getItem('pm_sens') || '1') || 1;
   $('sens').value = String(sens);
   $('name').value = localStorage.getItem('pm_name') || '';
@@ -357,12 +358,25 @@
     const go = document.fullscreenElement ? Promise.resolve() : stage.requestFullscreen({ navigationUI: 'hide' });
     Promise.resolve(go).then(() => {
       if (!iAmCtrl) return leaveImmersive(); // la main a ete perdue pendant le passage en plein ecran
-      if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => {});
+      lockKeyboard();
       if (!pointerLocked()) lockPointer();
     }).catch(() => {});
   }
 
+  // Clavier reserve a la page : avec ca, Echap arrive au jeu au lieu de faire sortir du plein ecran.
+  // Chrome peut demander l'autorisation ; si elle est refusee, on previent une fois et on se rabat
+  // sur le rattrapage plus bas (Echap envoye au jeu quand le navigateur nous sort de la capture).
+  let kbLocked = false, kbWarned = false;
+  function lockKeyboard() {
+    if (!(navigator.keyboard && navigator.keyboard.lock)) return;
+    navigator.keyboard.lock().then(() => { kbLocked = true; }).catch(() => {
+      kbLocked = false;
+      if (!kbWarned) { kbWarned = true; toast("Ton navigateur n'a pas réservé le clavier : Échap te sortira du plein écran (il est quand même envoyé au jeu). Pour l'éviter, autorise « verrouiller le clavier » pour ce site (icône à gauche de l'adresse)."); }
+    });
+  }
+
   function leaveImmersive() {
+    kbLocked = false;
     if (document.pointerLockElement) document.exitPointerLock();
     if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -370,6 +384,8 @@
 
   function refreshOverlay() {
     $('clickme').classList.toggle('hidden', !(iAmCtrl && !pointerLocked()));
+    $('clickTitle').textContent = escSent ? 'Échap envoyé au jeu' : 'Clique ici pour piloter';
+    $('clickSub').textContent = escSent ? 'Tu as toujours la main. Clique pour reprendre la souris.' : 'Tu as la main.';
   }
 
   function release() { wsSend({ t: 'release' }); setCtrlUi(false); }
@@ -382,7 +398,17 @@
   };
   $('clickme').onclick = () => { if (iAmCtrl) enterImmersive(); };
   document.addEventListener('pointerlockchange', () => {
-    if (iAmCtrl && !pointerLocked()) sendInput(['r']); // plus de capture : on relache tout cote PC
+    if (iAmCtrl && !pointerLocked()) {
+      sendInput(['r']); // plus de capture : on relache tout cote PC
+      // Sans clavier reserve, c'est presque toujours Echap qui nous a sortis, et le navigateur l'a garde
+      // pour lui : on l'envoie au jeu a sa place. On garde la main, un clic reprend la souris.
+      const viaEsc = !kbLocked;
+      setTimeout(() => {
+        if (!viaEsc || !iAmCtrl || pointerLocked() || document.hidden || !document.hasFocus()) return;
+        sendInput(['k', 'Escape', 1]); sendInput(['k', 'Escape', 0]);
+        escSent = true; refreshOverlay();
+      }, 150);
+    } else if (pointerLocked()) escSent = false;
     refreshOverlay();
   });
   document.addEventListener('fullscreenchange', refreshOverlay);

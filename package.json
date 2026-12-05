@@ -1,7 +1,7 @@
 {
   "name": "passemain",
   "productName": "PasseMain",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "Partage d'un PC entre amis : un seul a la main a la fois.",
   "main": "main.js",
   "author": "RedRiot1000",
