@@ -112,6 +112,11 @@ exports.run = async function run({ port, pass, dryLines, getCtrl, app, hostJs, g
     c.destroy();
     await sleep(300);
 
+    // Bouton de l'hote « ne plus demander le mot de passe au reveil » (a blanc : rien n'est change sur ce PC).
+    await hostJs(`document.getElementById('wakeLockBtn').click()`);
+    await sleep(300);
+    check('bouton reveil sans mot de passe', dryLines.includes('WAKELOCK 0'), dryLines.slice(-3).join(' | '));
+
     // Combinaisons interdites : Alt+F4, touche Windows.
     dryLines.length = 0;
     await js(a, `PM.raw(['k','AltLeft',1]); PM.raw(['k','F4',1]); PM.raw(['k','MetaLeft',1]); PM.raw(['k','Tab',1])`);

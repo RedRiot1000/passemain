@@ -184,6 +184,10 @@ function render(s) {
   if (document.activeElement !== $('wakeLink')) $('wakeLink').placeholder = s.wake ? 'Page reliée (colle un autre lien pour changer)' : 'https://redriot1000.github.io/passemain/reveil.html#…';
   $('wakeShowLink').checked = !!s.wakeShowLink;
   $('autostart').checked = !!s.autostart;
+  wakeLockOn = s.wakeLock;
+  $('wakeLockState').textContent = s.wakeLock === true ? 'demandé' : s.wakeLock === false ? 'pas demandé' : 'inconnu';
+  $('wakeLockState').style.color = s.wakeLock === false ? '#5fd38a' : s.wakeLock === true ? '#f0a94a' : '';
+  $('wakeLockBtn').textContent = s.wakeLock === false ? 'Le redemander au réveil' : 'Ne plus le demander au réveil';
   $('sleep').value = String(s.sleepMin || 0);
   if (document.activeElement !== $('webhook')) $('webhook').placeholder = s.webhook ? 'Webhook enregistré (colle un nouveau lien pour le changer, vide pour désactiver)' : 'https://discord.com/api/webhooks/…';
   $('macs').textContent = (s.macs && s.macs.length)
@@ -261,6 +265,9 @@ $('copy').onclick = () => {
   setTimeout(() => { $('copy').textContent = 'Copier le lien'; }, 1500);
 };
 $('fw').onclick = () => window.pm.send({ t: 'firewall' });
+let wakeLockOn = null;
+$('wakeLockBtn').onclick = () => window.pm.send({ t: 'wakelock', on: wakeLockOn === false });
+$('autologonBtn').onclick = () => window.pm.send({ t: 'autologon' });
 $('newpass').onclick =() => window.pm.send({ t: 'newpass' });
 $('revoke').onclick = () => window.pm.send({ t: 'revoke' });
 $('lock').onclick = () => window.pm.send({ t: 'lock', on: !state.locked });

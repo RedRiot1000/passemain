@@ -120,6 +120,12 @@
         <option value="60">Après 1 h</option>
       </select>
     </div>
+    <div style="margin-top:14px">Mot de passe Windows au réveil : <b id="wakeLockState">…</b></div>
+    <div class="row" style="margin-top:6px">
+      <button id="wakeLockBtn">Ne plus le demander au réveil</button>
+      <button id="autologonBtn">Aussi au démarrage…</button>
+    </div>
+    <div class="sub" id="wakeLockInfo">Sans ça, le PC réveillé à distance reste bloqué sur l'écran de verrouillage. Windows demandera une autorisation. Le mot de passe du compte n'est ni lu ni changé, mais toute personne devant ce PC pourra l'utiliser. « Aussi au démarrage » ouvre la fenêtre de Windows : décoche la case du haut, OK, puis tape ton mot de passe.</div>
     <div style="margin-top:14px"><label for="webhook">Poster le lien tout seul sur Discord (lien de webhook du salon)</label></div>
     <div class="row" style="margin-top:6px">
       <input id="webhook" type="password" placeholder="https://discord.com/api/webhooks/…" style="flex:1; min-width:200px; font:inherit; color:var(--txt); background:#0f1115; border:1px solid var(--line); border-radius:7px; padding:7px 9px;">

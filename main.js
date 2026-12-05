@@ -336,7 +336,7 @@ function pushState() {
       updated: updatedTo, autostart: app.getLoginItemSettings().openAtLogin, sleepMin: config.sleepMin,
       webhook: !!config.discordWebhook, macs: wakeAddresses(),
       games: steamGames.map((g) => ({ id: g.id, name: g.name })), gameId: config.gameId,
-      wake: !!config.wakeCode, wakeShowLink: config.wakeShowLink, capture: captureMode,
+      wake: !!config.wakeCode, wakeShowLink: config.wakeShowLink, capture: captureMode, wakeLock,
     });
   }
   publishStatus(false);
@@ -582,6 +582,43 @@ function openFirewall() {
   execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => checkFirewall());
 }
 
+// ---------------------------------------------------------------- reveil sans mot de passe
+// Au reveil a distance, Windows s'arrete sur l'ecran de verrouillage : personne n'est la pour taper
+// le mot de passe et PasseMain ne peut pas le faire. Ce reglage dit a Windows de ne plus le demander
+// en sortie de veille. Le mot de passe du compte n'est ni lu ni change.
+let wakeLock = null; // true = Windows demande le mot de passe au reveil, null = inconnu
+
+function parseWakeLock(out) {
+  const v = String(out).match(/0x[0-9a-f]{8}/gi);
+  if (!v || v.length < 2) return null;
+  return v.slice(-2).some((x) => parseInt(x, 16) !== 0); // secteur et batterie
+}
+
+function checkWakeLock() {
+  if (SELFTEST) return;
+  execFile('powercfg', ['/qh', 'SCHEME_CURRENT', 'SUB_NONE', 'CONSOLELOCK'], { windowsHide: true }, (err, out) => {
+    wakeLock = err ? null : parseWakeLock(out);
+    pushState();
+  });
+}
+
+function setWakeLock(on) {
+  if (SELFTEST) { dryLines.push(`WAKELOCK ${on ? 1 : 0}`); return; }
+  const n = on ? 1 : 0;
+  const cmdFile = path.join(app.getPath('userData'), 'reveil-mot-de-passe.cmd');
+  const lines = [
+    '@echo off', 'chcp 65001 >nul',
+    `powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK ${n}`,
+    `powercfg /SETDCVALUEINDEX SCHEME_CURRENT SUB_NONE CONSOLELOCK ${n}`,
+    'powercfg /SETACTIVE SCHEME_CURRENT',
+  ];
+  try { fs.writeFileSync(cmdFile, lines.join('\r\n') + '\r\n', 'utf8'); } catch { return; }
+  // Meme reglage pour les portables en « veille moderne », range dans le compte de l'utilisateur (sans droits admin).
+  execFile('reg', ['add', 'HKCU\\Control Panel\\Desktop', '/v', 'DelayLockInterval', '/t', 'REG_DWORD', '/d', on ? '0' : '0xffffffff', '/f'], { windowsHide: true }, () => {});
+  const ps = `Start-Process -FilePath '${cmdFile.replace(/'/g, "''")}' -Verb RunAs -WindowStyle Hidden -Wait`;
+  execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => checkWakeLock());
+}
+
 // ---------------------------------------------------------------- priorite
 // Le jeu prend tout le processeur : sans coup de pouce, la capture et l'envoi de l'image
 // passent apres lui et l'image perd des images par seconde.
@@ -635,6 +672,8 @@ ipcMain.on('pm', (event, m) => {
       saveConfig(); pushState();
       break;
     case 'firewall': openFirewall(); break;
+    case 'wakelock': setWakeLock(!!m.on); break;
+    case 'autologon': if (!SELFTEST) execFile('cmd', ['/c', 'start', '', 'netplwiz'], { windowsHide: true }, () => {}); break;
     case 'capture': { // ne prend effet qu'au demarrage : on enregistre et on relance
       const mode = m.mode === 'modern' ? 'modern' : 'classic';
       if (mode === captureMode || SELFTEST) break;
@@ -718,6 +757,7 @@ if (!app.requestSingleInstanceLock()) {
     powerSaveBlocker.start('prevent-display-sleep');
     startTunnel();
     checkFirewall();
+    checkWakeLock();
     scanGames();
     setTimeout(boostPriority, 4000);
     setInterval(boostPriority, 30000);
