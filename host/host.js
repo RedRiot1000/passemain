@@ -184,6 +184,9 @@ function render(s) {
   if (document.activeElement !== $('wakeLink')) $('wakeLink').placeholder = s.wake ? 'Page reliée (colle un autre lien pour changer)' : 'https://redriot1000.github.io/passemain/reveil.html#…';
   $('wakeShowLink').checked = !!s.wakeShowLink;
   $('autostart').checked = !!s.autostart;
+  $('netWakeState').textContent = s.netWake === true ? 'autorisé' : s.netWake === false ? 'pas autorisé' : 'pas de carte réseau par câble trouvée';
+  $('netWakeState').style.color = s.netWake === true ? '#5fd38a' : '#f0a94a';
+  $('netWakeBtn').disabled = s.netWake === null;
   wakeLockOn = s.wakeLock;
   $('wakeLockState').textContent = s.wakeLock === true ? 'demandé' : s.wakeLock === false ? 'pas demandé' : 'inconnu';
   $('wakeLockState').style.color = s.wakeLock === false ? '#5fd38a' : s.wakeLock === true ? '#f0a94a' : '';
@@ -267,6 +270,7 @@ $('copy').onclick = () => {
 $('fw').onclick = () => window.pm.send({ t: 'firewall' });
 let wakeLockOn = null;
 $('wakeLockBtn').onclick = () => window.pm.send({ t: 'wakelock', on: wakeLockOn === false });
+$('netWakeBtn').onclick = () => window.pm.send({ t: 'netwake' });
 $('autologonBtn').onclick = () => window.pm.send({ t: 'autologon' });
 $('newpass').onclick =() => window.pm.send({ t: 'newpass' });
 $('revoke').onclick = () => window.pm.send({ t: 'revoke' });

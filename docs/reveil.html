@@ -137,6 +137,7 @@
     btn.disabled = true;
     say('Envoi de l\'ordre au téléphone relais…');
     let done = false, es = null;
+    const sentAt = Date.now();
     const finish = (text, cls) => { if (done) return; done = true; if (es) es.close(); say(text, cls); setTimeout(() => { btn.disabled = false; }, 8000); };
     try {
       // On ecoute la reponse du relais avant d'envoyer l'ordre, pour ne pas la rater.
@@ -151,7 +152,13 @@
       const r = await fetch(SERVER + '/' + topic, { method: 'POST', body: 'reveil' });
       if (!r.ok) return finish("L'ordre n'a pas pu partir. Réessaie dans une minute.", 'bad');
       say('Ordre envoyé, attente de la réponse du téléphone relais…');
-      setTimeout(() => finish("Le téléphone relais ne répond pas : il est peut-être éteint, sans Wi-Fi, ou Termux a été fermé. Préviens celui chez qui il est.", 'warn'), 12000);
+      // Un telephone en veille peut mettre une ou deux minutes a recevoir l'ordre : on continue d'ecouter.
+      setTimeout(() => { if (!done) say("Le téléphone relais n'a pas encore répondu. Il est peut-être en veille : on attend encore jusqu'à 2 minutes…", 'warn'); }, 12000);
+      const watch = setInterval(() => {
+        if (done) return clearInterval(watch);
+        if (st && st.on && st.t * 1000 > sentAt) { clearInterval(watch); finish('Le PC est réveillé.', 'ok'); }
+      }, 2000);
+      setTimeout(() => { clearInterval(watch); finish("Le téléphone relais n'a pas confirmé. Regarde l'état ci-dessus dans une minute : s'il passe sur « Allumé », le PC s'est bien réveillé. Sinon le relais est éteint, sans Wi-Fi, ou Termux a été fermé.", 'warn'); }, 130000);
     } catch (e) {
       finish("Impossible d'envoyer l'ordre (Internet ?). Réessaie.", 'bad');
     }

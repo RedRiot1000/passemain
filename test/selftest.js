@@ -115,6 +115,9 @@ exports.run = async function run({ port, pass, dryLines, getCtrl, app, hostJs, g
     // Bouton de l'hote « ne plus demander le mot de passe au reveil » (a blanc : rien n'est change sur ce PC).
     await hostJs(`document.getElementById('wakeLockBtn').click()`);
     await sleep(300);
+    await hostJs(`(() => { const b = document.getElementById('netWakeBtn'); b.disabled = false; b.click(); })()`);
+    await sleep(300);
+    check('bouton reveil depuis la veille', dryLines.includes('NETWAKE'));
     check('bouton reveil sans mot de passe', dryLines.includes('WAKELOCK 0'), dryLines.slice(-3).join(' | '));
 
     // Combinaisons interdites : Alt+F4, touche Windows.

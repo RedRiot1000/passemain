@@ -336,7 +336,7 @@ function pushState() {
       updated: updatedTo, autostart: app.getLoginItemSettings().openAtLogin, sleepMin: config.sleepMin,
       webhook: !!config.discordWebhook, macs: wakeAddresses(),
       games: steamGames.map((g) => ({ id: g.id, name: g.name })), gameId: config.gameId,
-      wake: !!config.wakeCode, wakeShowLink: config.wakeShowLink, capture: captureMode, wakeLock,
+      wake: !!config.wakeCode, wakeShowLink: config.wakeShowLink, capture: captureMode, wakeLock, netWake,
     });
   }
   publishStatus(false);
@@ -619,6 +619,40 @@ function setWakeLock(on) {
   execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => checkWakeLock());
 }
 
+// ---------------------------------------------------------------- reveil par le reseau depuis la veille
+// Depuis l'arret, c'est la carte mere qui ecoute le signal de reveil. Depuis la veille, c'est Windows
+// qui doit avoir autorise la carte reseau a reveiller le PC : sans ca, le signal est ignore.
+const NET_LIST = "Get-NetAdapter -Physical | Where-Object { $_.MediaType -eq '802.3' }";
+let netWake = null; // true = la carte reseau par cable peut reveiller le PC, null = inconnu ou pas de carte
+
+function checkNetWake() {
+  if (SELFTEST) return;
+  const ps = `$a = ${NET_LIST}; $w = powercfg /devicequery wake_armed; if (-not $a) { 'NONE' } else { foreach ($x in $a) { if ($w -contains $x.InterfaceDescription) { 'ARMED' } else { 'NOT' } } }`;
+  execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, (err, out) => {
+    const t = String(out || '');
+    netWake = err || /NONE/.test(t) ? null : !/NOT/.test(t) && /ARMED/.test(t);
+    pushState();
+  });
+}
+
+function armNetWake() {
+  if (SELFTEST) { dryLines.push('NETWAKE'); return; }
+  const file = path.join(app.getPath('userData'), 'reveil-veille.ps1');
+  const lines = [
+    `$a = ${NET_LIST}`,
+    'foreach ($x in $a) {',
+    '  try { Set-NetAdapterPowerManagement -Name $x.Name -WakeOnMagicPacket Enabled -ErrorAction Stop } catch {}',
+    '  powercfg /deviceenablewake "$($x.InterfaceDescription)"',
+    '}',
+    '# Portables en « veille moderne » : garder le reseau pendant la veille, sur secteur.',
+    'powercfg /SETACVALUEINDEX SCHEME_CURRENT SUB_NONE CONNECTIVITYINSTANDBY 1',
+    'powercfg /SETACTIVE SCHEME_CURRENT',
+  ];
+  try { fs.writeFileSync(file, '\ufeff' + lines.join('\r\n') + '\r\n', 'utf8'); } catch { return; }
+  const ps = `Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','"${file.replace(/'/g, "''")}"'`;
+  execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => setTimeout(checkNetWake, 3000));
+}
+
 // ---------------------------------------------------------------- priorite
 // Le jeu prend tout le processeur : sans coup de pouce, la capture et l'envoi de l'image
 // passent apres lui et l'image perd des images par seconde.
@@ -672,6 +706,7 @@ ipcMain.on('pm', (event, m) => {
       saveConfig(); pushState();
       break;
     case 'firewall': openFirewall(); break;
+    case 'netwake': armNetWake(); break;
     case 'wakelock': setWakeLock(!!m.on); break;
     case 'autologon': if (!SELFTEST) execFile('cmd', ['/c', 'start', '', 'netplwiz'], { windowsHide: true }, () => {}); break;
     case 'capture': { // ne prend effet qu'au demarrage : on enregistre et on relance
@@ -758,6 +793,7 @@ if (!app.requestSingleInstanceLock()) {
     startTunnel();
     checkFirewall();
     checkWakeLock();
+    checkNetWake();
     scanGames();
     setTimeout(boostPriority, 4000);
     setInterval(boostPriority, 30000);
