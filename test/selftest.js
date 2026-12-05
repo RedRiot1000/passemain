@@ -77,6 +77,7 @@ exports.run = async function run({ port, pass, dryLines, getCtrl, app, hostJs, g
     // Mesures du PC partage envoyees a celui qui pilote, et texte a copier sans erreur.
     check('mesures du PC recues par Alice', await until(async () => (await js(a, 'PM.hs()')) !== null, 7000));
     console.log('     capture : ' + JSON.stringify(await hostJs(`(async () => { const st = await peers.get('${ia.id}').pc.getStats(); let o = { reglage: track.getSettings().frameRate }; st.forEach((r) => { if (r.type === 'media-source' && r.kind === 'video') { o.fps = r.framesPerSecond; o.w = r.width; o.h = r.height; } }); return o; })()`)));
+    console.log('     tampon chez Alice : ' + (await js(a, 'PM.buf()')) + ' ms');
     check('panneau de mesures lisible', (await js(a, 'PM.diag()')).includes('PasseMain - mesures'));
 
     // Pointeur : le spectateur montre un endroit, tout le monde le voit ; celui qui pilote ne peut pas en envoyer.

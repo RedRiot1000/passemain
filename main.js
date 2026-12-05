@@ -20,6 +20,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 // WebRtcHideLocalIpsWithMdns coupe : le PC annonce sa vraie adresse locale, sinon un joueur
 // branche sur la meme box ne le trouve pas.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns');
+// Retard de l'image : on demande aux navigateurs des joueurs d'afficher chaque image des qu'elle arrive,
+// sans la garder en tampon pour lisser (c'est ce tampon qui ajoutait 60 ms et plus). PM_NOLOWLAT=1 pour comparer.
+if (!process.env.PM_NOLOWLAT) app.commandLine.appendSwitch('force-fieldtrials', 'WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/');
 // Methode de capture de l'ecran : a choisir avant le demarrage, donc lue ici directement dans le fichier.
 // « modern » = capture graphique de Windows, a essayer quand la methode habituelle plafonne a 30 images/s
 // (cas courant des portables a deux cartes graphiques).

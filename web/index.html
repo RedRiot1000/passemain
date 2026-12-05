@@ -412,7 +412,10 @@
           d.freeze = r.freezeCount || 0; d.decoder = r.decoderImplementation || '?';
           d.jitter = Math.round((r.jitter || 0) * 1000);
           d.decMs = r.framesDecoded ? Math.round((r.totalDecodeTime / r.framesDecoded) * 1000) : 0;
-          d.bufMs = r.jitterBufferEmittedCount ? Math.round((r.jitterBufferDelay / r.jitterBufferEmittedCount) * 1000) : 0;
+          // Tampon de la derniere seconde seulement (pas la moyenne depuis la connexion, faussee par le temps passe a regarder).
+          const jd = r.jitterBufferDelay || 0, jn = r.jitterBufferEmittedCount || 0;
+          d.bufMs = jn > prevJn ? Math.round(((jd - prevJd) / (jn - prevJn)) * 1000) : 0;
+          prevJd = jd; prevJn = jn; lastBuf = d.bufMs;
           const c = stats.get(r.codecId); d.codec = c ? c.mimeType.replace('video/', '') : '?';
         }
         if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded' && r.currentRoundTripTime != null) {
@@ -431,17 +434,24 @@
       if (!$('diag').classList.contains('hidden')) $('diagTxt').value = diagText();
     } catch (e) {}
   }, 1000);
+  let prevJd = 0, prevJn = 0, lastBuf = 0;
   const active = () => iAmCtrl && pointerLocked();
 
-  document.addEventListener('mousemove', (e) => {
-    if (!active()) return;
-    accX += e.movementX * sens; accY += e.movementY * sens;
-  });
-  setInterval(() => {
+  // Mouvements bruts de la souris quand le navigateur les donne : « mousemove » n'arrive qu'une fois
+  // par image affichee (jusqu'a 16 ms d'attente), « pointerrawupdate » arrive tout de suite.
+  const rawMouse = 'onpointerrawupdate' in document;
+  let lastMouseSend = 0;
+  const flushMouse = () => {
     if (!active()) { accX = accY = 0; return; }
     const dx = Math.trunc(accX), dy = Math.trunc(accY);
-    if (dx || dy) { accX -= dx; accY -= dy; sendInput(['m', dx, dy]); }
-  }, 8);
+    if (dx || dy) { accX -= dx; accY -= dy; lastMouseSend = performance.now(); sendInput(['m', dx, dy]); }
+  };
+  document.addEventListener(rawMouse ? 'pointerrawupdate' : 'mousemove', (e) => {
+    if (!active() || (rawMouse && e.pointerType !== 'mouse')) return;
+    accX += e.movementX * sens; accY += e.movementY * sens;
+    if (performance.now() - lastMouseSend >= 4) flushMouse(); // envoi immediat, 250 fois par seconde au plus
+  });
+  setInterval(flushMouse, 4);
   document.addEventListener('mousedown', (e) => { if (active()) { e.preventDefault(); sendInput(['b', e.button, 1]); } });
   document.addEventListener('mouseup', (e) => { if (iAmCtrl) { e.preventDefault(); sendInput(['b', e.button, 0]); } });
   document.addEventListener('wheel', (e) => {
@@ -571,7 +581,8 @@
     L.push('Images/s reçues : moyenne ' + avg(fps) + ', mini ' + Math.min.apply(null, fps) + ', maxi ' + Math.max.apply(null, fps));
     L.push('Aller-retour réseau : moyenne ' + avg(rtt) + ' ms, maxi ' + (rtt.length ? Math.max.apply(null, rtt) : '?') + ' ms' + (last.direct ? ' (réseau local)' : ''));
     L.push('Image reçue : ' + last.w + 'x' + last.h + ' ' + last.codec + ', décodée par ' + last.decoder);
-    L.push('Décodage ' + last.decMs + ' ms/image · tampon ' + last.bufMs + ' ms · gigue ' + last.jitter + ' ms');
+    L.push('Décodage ' + last.decMs + ' ms/image · tampon moyen ' + avg(samples.map((s) => s.bufMs || 0)) + ' ms, maxi ' + Math.max.apply(null, samples.map((s) => s.bufMs || 0)) + ' ms · gigue ' + last.jitter + ' ms');
+    L.push('Souris : ' + (rawMouse ? 'mouvements bruts' : 'mouvements calés sur l\'affichage'));
     L.push('Depuis la connexion : ' + last.freeze + ' gels, ' + last.dropped + ' images sautées, ' + last.lost + ' paquets perdus');
     const hs = samples.map((s) => s.host).filter(Boolean);
     if (hs.length) {
@@ -638,6 +649,7 @@
     pings: () => pingCount,
     diag: () => diagText(),
     hs: () => hostStats,
+    buf: () => lastBuf,
     raw: (arr) => { const s = JSON.stringify(arr); if (dc && dc.readyState === 'open') { dc.send(s); return 'dc'; } wsSend({ t: 'in', d: s }); return 'ws'; },
     info: async () => {
       const out = { id: myId, ctrl: state.ctrl, dc: dc ? dc.readyState : 'none', pc: pc ? pc.connectionState : 'none', frames: 0, w: 0, h: 0, codec: '' };
