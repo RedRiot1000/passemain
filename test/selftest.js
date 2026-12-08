@@ -141,6 +141,16 @@ exports.run = async function run({ port, pass, dryLines, getCtrl, app, hostJs, g
     await js(b, 'PM.launch()');
     await sleep(600);
     check('lancer le jeu : un seul lancement', JSON.stringify(dryLines) === JSON.stringify(['LAUNCH 1']), dryLines.join(' | '));
+    // Redemarrage a distance (a blanc) : annonce a tous, annulable par n'importe qui, puis execute.
+    dryLines.length = 0;
+    await js(a, 'PM.reboot()');
+    check('redemarrage annonce a tout le monde', await until(async () => (await js(b, 'PM.rebootShown()')) && (await js(a, 'PM.rebootShown()')), 1500));
+    await js(b, 'PM.reboot(true)');
+    await sleep(3000);
+    check('redemarrage annule par un autre joueur', !dryLines.includes('REBOOT') && !(await js(a, 'PM.rebootShown()')));
+    await js(a, 'PM.reboot()');
+    await js(b, 'PM.reboot()');
+    check('redemarrage execute une seule fois', await until(() => dryLines.includes('REBOOT'), 4000) && (await sleep(2500), dryLines.filter((l) => l === 'REBOOT').length === 1), dryLines.join(' | '));
     b.destroy();
     check('la main se libere quand Bob part', await until(() => getCtrl() === null, 3000));
     a.destroy();

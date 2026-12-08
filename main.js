@@ -128,6 +128,45 @@ function announceLink() {
   if (tunnel.url) discord(`PasseMain est prêt, le PC est allumé : ${tunnel.url}/#${config.pass}`);
 }
 
+// ---------------------------------------------------------------- redemarrage a distance
+// Pour un jeu ou un Windows qui ne repond plus alors que personne n'est devant le PC. N'importe quel
+// joueur connecte peut le demander ; tout le monde est prevenu et peut annuler pendant le compte a rebours.
+// (Si le PC est fige au point que PasseMain ne repond plus non plus, rien ne peut le redemarrer d'ici.)
+const REBOOT_SEC = SELFTEST ? 2 : 20;
+let rebootTimer = null;
+let autoLogon = null; // true = Windows ouvre la session tout seul au demarrage
+
+function checkAutoLogon() {
+  if (SELFTEST) return;
+  execFile('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon', '/v', 'AutoAdminLogon'], { windowsHide: true }, (err, out) => {
+    const m = /AutoAdminLogon\s+REG_\w+\s+(\S+)/.exec(String(out || ''));
+    autoLogon = !!m && m[1] === '1';
+    pushState();
+  });
+}
+
+function requestReboot(id) {
+  const v = viewers.get(id);
+  if (!v || rebootTimer) return;
+  for (const [, o] of viewers) send(o.ws, { t: 'reboot', by: v.name, sec: REBOOT_SEC });
+  discord(`${v.name} redémarre le PC dans ${REBOOT_SEC} secondes.`);
+  rebootTimer = setTimeout(() => {
+    rebootTimer = null;
+    if (DRY) { dryLines.push('REBOOT'); return; }
+    // On previent la page « Reveiller » que le PC s'arrete, sans attendre plus de 4 s si Internet ne repond pas.
+    Promise.race([sendStatus(false), new Promise((r) => setTimeout(r, 4000))])
+      .finally(() => execFile('shutdown', ['/r', '/f', '/t', '0'], { windowsHide: true }, () => {}));
+  }, REBOOT_SEC * 1000);
+}
+
+function cancelReboot(id) {
+  const v = viewers.get(id);
+  if (!v || !rebootTimer) return;
+  clearTimeout(rebootTimer); rebootTimer = null;
+  for (const [, o] of viewers) send(o.ws, { t: 'reboot', cancel: true, by: v.name });
+  discord(`Redémarrage annulé par ${v.name}.`);
+}
+
 function sleepNow() {
   emptySince = Date.now();
   if (DRY) return;
@@ -327,7 +366,7 @@ function releaseControl(id, why) {
 
 function pushState() {
   const list = [...viewers].map(([id, v]) => ({ id, name: v.name }));
-  for (const [, v] of viewers) send(v.ws, { t: 'state', viewers: list, ctrl, locked, idleSec: config.idleSec, game: config.gameId ? config.gameName : '' });
+  for (const [, v] of viewers) send(v.ws, { t: 'state', viewers: list, ctrl, locked, idleSec: config.idleSec, game: config.gameId ? config.gameName : '', rb: { login: autoLogon, start: app.getLoginItemSettings().openAtLogin, hook: !!config.discordWebhook } });
   if (win && !win.isDestroyed()) {
     win.webContents.send('pm', {
       t: 'state', viewers: list, ctrl, locked, idleSec: config.idleSec, pass: config.pass,
@@ -403,6 +442,7 @@ function startServer() {
           case 'take': takeControl(id); break;
           case 'release': releaseControl(id); break;
           case 'launch': launchGame(id); break;
+          case 'reboot': if (m.cancel) cancelReboot(id); else requestReboot(id); break;
           case 'chat': { // message ecrit par un joueur, montre a tous (y compris a celui qui pilote)
             const v = viewers.get(id);
             const text = String(m.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
@@ -793,6 +833,7 @@ if (!app.requestSingleInstanceLock()) {
     startTunnel();
     checkFirewall();
     checkWakeLock();
+    checkAutoLogon();
     checkNetWake();
     scanGames();
     setTimeout(boostPriority, 4000);

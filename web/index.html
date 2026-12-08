@@ -89,6 +89,13 @@
   #help { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:30; }
   #help > div { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:24px; width:min(520px, 92vw); max-height:90vh; overflow:auto; }
   #help h2 { margin:0 0 12px; }
+  #reboot, #rebootNow { position:fixed; inset:0; background:rgba(0,0,0,.7); display:flex; align-items:center; justify-content:center; z-index:40; }
+  #reboot > div, #rebootNow > div { background:var(--card); border:1px solid #c0392b; border-radius:14px; padding:24px; width:min(480px, 92vw); }
+  #reboot h2, #rebootNow h2 { margin:0 0 10px; }
+  #reboot p, #rebootNow p { margin:0 0 12px; }
+  #reboot .warn { color:#f0a94a; font-size:13px; }
+  button.danger { background:#c0392b; border-color:#c0392b; color:#fff; }
+  button.danger:disabled { opacity:.5; }
   #help ol { padding-left:20px; margin:0 0 14px; }
   #help li { margin-bottom:7px; }
   kbd { background:#0f1115; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 7px; font:13px Consolas, monospace; }
@@ -125,6 +132,7 @@
     <button id="chatBtn">Chat</button>
     <button id="diagBtn">Mesures</button>
     <button id="helpBtn">Aide</button>
+    <button id="rebootBtn" title="À utiliser si le jeu ou le PC ne répond plus">Redémarrer le PC</button>
     <button id="take" class="primary">Prendre la main</button>
   </div>
   <div id="main">
@@ -163,6 +171,27 @@
     <p><b>Quand tu regardes</b> : clique sur l'image pour montrer un endroit à celui qui pilote. Un repère à ton nom apparaît chez tout le monde pendant quelques secondes.</p>
     <p class="note">Si tu ne touches à rien pendant un moment, la main est rendue toute seule. Si quelqu'un d'autre a déjà la main, le bouton le prévient que tu la veux.<br>Navigateurs conseillés : Chrome, Edge, Brave ou Opera. Tant que tu n'as pas la main, l'image est volontairement allégée.</p>
     <button id="helpClose" class="primary">Compris</button>
+  </div>
+</div>
+
+<div id="reboot" class="hidden">
+  <div>
+    <h2>Redémarrer le PC partagé ?</h2>
+    <p>Es-tu sûr de vouloir redémarrer le PC ? Le jeu sera fermé d'un coup et <b>tout le monde sera déconnecté</b>. À faire seulement si le jeu ou le PC ne répond plus.</p>
+    <p>Le PC met quelques minutes à revenir, avec un <b>nouveau lien</b>.</p>
+    <p class="warn" id="rebootWarn"></p>
+    <div style="display:flex; gap:8px; margin-top:14px">
+      <button id="rebootNo" class="primary">Non, annuler</button>
+      <button id="rebootYes" class="danger" disabled>Oui, redémarrer le PC</button>
+    </div>
+  </div>
+</div>
+
+<div id="rebootNow" class="hidden">
+  <div>
+    <h2 id="rebootNowTitle">Redémarrage du PC</h2>
+    <p id="rebootNowText"></p>
+    <button id="rebootStop" class="primary">Annuler le redémarrage</button>
   </div>
 </div>
 
@@ -238,6 +267,7 @@
         case 'chatlog': if (Array.isArray(m.list)) m.list.forEach((x) => addChat(x, false)); break;
         case 'state': onState(m); break;
         case 'toast': toast(m.text); break;
+        case 'reboot': onReboot(m); break;
       }
     };
     ws.onclose = () => {
@@ -644,6 +674,44 @@
 
   // ------------------------------------------------------------ interface
   $('sens').oninput = () => { sens = parseFloat($('sens').value) || 1; localStorage.setItem('pm_sens', String(sens)); };
+  // ------------------------------------------------------------ redemarrage du PC partage
+  // Deux etapes pour eviter le clic par erreur : une question, puis un compte a rebours que n'importe qui peut annuler.
+  let rebootArm = null, rebootTick = null, rebootCount = 0;
+  $('rebootBtn').onclick = () => {
+    const rb = state.rb || {}, w = [];
+    if (rb.login === false) w.push("Attention : ce PC demande un mot de passe au démarrage. Il restera bloqué sur l'écran de connexion tant que personne n'est devant.");
+    if (rb.start === false) w.push("Attention : PasseMain ne se lance pas tout seul au démarrage de ce PC. Il faudra quelqu'un sur place pour le rouvrir.");
+    if (rb.login !== false && rb.start !== false) w.push(rb.hook ? 'Le nouveau lien sera posté tout seul sur Discord.' : "Le nouveau lien sera à récupérer sur le PC ou sur la page « Réveiller le PC ».");
+    $('rebootWarn').textContent = w.join(' ');
+    $('rebootYes').disabled = true;
+    $('reboot').classList.remove('hidden');
+    clearTimeout(rebootArm);
+    rebootArm = setTimeout(() => { $('rebootYes').disabled = false; }, 2000); // pas de double clic malheureux
+  };
+  $('rebootNo').onclick = () => { clearTimeout(rebootArm); $('reboot').classList.add('hidden'); };
+  $('rebootYes').onclick = () => { $('reboot').classList.add('hidden'); wsSend({ t: 'reboot' }); };
+  $('rebootStop').onclick = () => wsSend({ t: 'reboot', cancel: true });
+  function onReboot(m) {
+    clearInterval(rebootTick);
+    if (m.cancel) {
+      rebootCount = 0;
+      $('rebootNow').classList.add('hidden');
+      toast('Redémarrage annulé par ' + m.by + '.');
+      return;
+    }
+    rebootCount = m.sec;
+    const show = () => {
+      $('rebootNowText').textContent = rebootCount > 0
+        ? m.by + ' redémarre le PC dans ' + rebootCount + ' s. Tout le monde sera déconnecté.'
+        : 'Le PC redémarre. Il revient dans quelques minutes avec un nouveau lien.';
+      $('rebootStop').classList.toggle('hidden', rebootCount <= 0);
+    };
+    show();
+    $('rebootNow').classList.remove('hidden');
+    toast(m.by + ' redémarre le PC dans ' + m.sec + ' s (annulable depuis la page).'); // vu aussi en plein ecran
+    rebootTick = setInterval(() => { rebootCount--; show(); if (rebootCount <= 0) clearInterval(rebootTick); }, 1000);
+  }
+
   $('helpBtn').onclick = () => $('help').classList.remove('hidden');
   $('helpClose').onclick = () => $('help').classList.add('hidden');
 
@@ -675,6 +743,8 @@
     pings: () => pingCount,
     diag: () => diagText(),
     hs: () => hostStats,
+    reboot: (cancel) => wsSend(cancel ? { t: 'reboot', cancel: true } : { t: 'reboot' }),
+    rebootShown: () => !$('rebootNow').classList.contains('hidden') && rebootCount > 0,
     buf: () => lastBuf,
     raw: (arr) => { const s = JSON.stringify(arr); if (dc && dc.readyState === 'open') { dc.send(s); return 'dc'; } wsSend({ t: 'in', d: s }); return 'ws'; },
     info: async () => {
